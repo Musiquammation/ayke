@@ -68,13 +68,17 @@ const SHELL_SPEED = 820;
 // Red shells always travel in their launch direction. Target distance only
 // changes their speed; these bounds guarantee they never stop or reverse.
 const VX_MIN = SHELL_SPEED * 0.72;
-const VX_MAX = SHELL_SPEED * 1.35;
-const RED_SHELL_ACCEL = 1400;
+const VX_MAX = SHELL_SPEED * 1.55;
+const RED_SHELL_ACCEL = 2400;
 const SHELL_JUMP_VELOCITY = 560;
 // Red shell guidance: it locks onto the nearest opponent ahead (never its thrower),
 // always outruns that target, jumps up to reach it and hops over gaps and bananas.
-const RED_SHELL_CATCHUP = 260;    // speed kept above the target's own forward speed
-const RED_SHELL_MAX_JUMP = 1080;  // strongest jump impulse (~320 px of rise)
+const RED_SHELL_CATCHUP = 400;    // speed kept above the target's own forward speed
+const RED_SHELL_MAX_JUMP = 1180;  // strongest jump impulse (~390 px of rise)
+const RED_SHELL_AIR_STEER = 2600; // vertical acceleration toward a close target while airborne
+const RED_SHELL_AIR_RANGE = 320;  // horizontal range in which the airborne homing kicks in
+const RED_SHELL_HIT_MARGIN = 14;  // extra reach (px) against its locked target only
+const RED_SHELL_UTURN_RANGE = 420; // a target that jumped over the shell is chased back once within this range
 const RED_SHELL_HOP = 520;        // small hop over a banana lying ahead
 const RED_SHELL_LOOKAHEAD = 0.22; // seconds of travel scanned for gaps and bananas
 const BLUE_SHELL_SPEED = SHELL_SPEED * 1.08;
@@ -221,6 +225,8 @@ const LEVELS = (function(){
 				{x: 51, y: 13},
 				{x: 53, y: 13},
 				{x: 55, y: 13},
+				// More boxes: items show up more often.
+				{x: 24, y: -3}, {x: 28, y: -3}, {x: 39, y: -6}, {x: 43, y: -6}, {x: 3, y: 13}, {x: 5, y: 13}, {x: 15, y: 9}, {x: 13, y: 9},
 			],
 			checkpoints: [
 				{x: 0, y: 10, w: 1, h: 4},
@@ -344,6 +350,8 @@ const LEVELS = (function(){
 
 				{x: 138, y: 11},
 				{x: 139, y: 11},
+				// More boxes: items show up more often.
+				{x: 3, y: 15}, {x: 5, y: 15}, {x: 7, y: 15}, {x: 36, y: 12}, {x: 37, y: 12}, {x: 45, y: 14}, {x: 46, y: 14}, {x: 56, y: 6}, {x: 94, y: 11}, {x: 95, y: 11}, {x: 110, y: 12}, {x: 145, y: 21}, {x: 148, y: 21}, {x: 151, y: 21}, {x: 154, y: 21}, {x: 157, y: 21}, {x: 160, y: 21},
 			],
 			checkpoints: [
 				{ x: 0, y: 12, w: 1, h: 4 },
@@ -416,6 +424,8 @@ const LEVELS = (function(){
 				{x: 98, y: 13},
 				{x: 102, y: 13},
 				{x: 115, y: 13},
+				// More boxes: items show up more often.
+				{x: 2, y: 13}, {x: 6, y: 13}, {x: 12, y: 11}, {x: 13, y: 11}, {x: 22, y: 13}, {x: 24, y: 12}, {x: 29, y: 13}, {x: 36, y: 13}, {x: 40, y: 13}, {x: 50, y: 7}, {x: 60, y: 13}, {x: 62, y: 13}, {x: 64, y: 11}, {x: 65, y: 11}, {x: 68, y: 13}, {x: 87, y: 13}, {x: 92, y: 12}, {x: 105, y: 10}, {x: 107, y: 13}, {x: 110, y: 11}, {x: 111, y: 11}, {x: 113, y: 13}, {x: 118, y: 13},
 			],
 			checkpoints: [
 				{ x: 0, y: 10, w: 1, h: 4 },
@@ -481,6 +491,8 @@ const LEVELS = (function(){
 				{x: 91, y: 11},
 				{x: 95, y: 11},
 				{x: 104, y: 12},
+				// More boxes: items show up more often.
+				{x: 2, y: 13}, {x: 8, y: 12}, {x: 15, y: 11}, {x: 17, y: 13}, {x: 18, y: 13}, {x: 53, y: 12}, {x: 57, y: 12}, {x: 58, y: 10}, {x: 65, y: 12}, {x: 74, y: 12}, {x: 78, y: 12}, {x: 81, y: 12}, {x: 101, y: 12}, {x: 107, y: 12},
 			],
 			checkpoints: [
 				{ x: 0, y: 10, w: 1, h: 4 },
@@ -552,6 +564,8 @@ const LEVELS = (function(){
 				{x: 104, y: 6},
 				{x: 112, y: 6},
 				{x: 119, y: 6},
+				// More boxes: items show up more often.
+				{x: 2, y: 7}, {x: 8, y: 7}, {x: 10, y: 6}, {x: 16, y: 5}, {x: 17, y: 5}, {x: 23, y: 7}, {x: 26, y: 10}, {x: 29, y: 10}, {x: 38, y: 10}, {x: 44, y: 9}, {x: 49, y: 10}, {x: 56, y: 12}, {x: 58, y: 10}, {x: 70, y: 8}, {x: 75, y: 11}, {x: 77, y: 12}, {x: 79, y: 12}, {x: 86, y: 14}, {x: 91, y: 13}, {x: 92, y: 14}, {x: 102, y: 6}, {x: 108, y: 4}, {x: 109, y: 4}, {x: 115, y: 5}, {x: 117, y: 6}, {x: 122, y: 6},
 			],
 			checkpoints: [
 				{ x: 0, y: 4, w: 1, h: 4 },
@@ -1916,6 +1930,8 @@ abstract class Shell extends Entity {
 	target = -1;
 	/** Red shell wedged in mid-air: it stops climbing walls until it lands. */
 	dropping = false;
+	/** Red shell already used its single U-turn. */
+	turned = false;
 	abstract readonly itemKind: number;
 
 	constructor(entityId: number) {
@@ -1934,6 +1950,7 @@ abstract class Shell extends Entity {
 		this.owner = (state.owner ?? 0) - 1;
 		this.target = (state.target ?? 0) - 1;
 		this.dropping = state.dropping ?? false;
+		this.turned = state.turned ?? false;
 		this.active = true;
 	}
 
@@ -1941,7 +1958,7 @@ abstract class Shell extends Entity {
 		const state = {
 			vx: this.vx, vy: this.vy,
 			...(this.itemKind === ITEM_BLUE_SHELL ? { wrapToStart: this.wrapToStart, wrappedToStart: this.wrappedToStart } : {}),
-			...(this.itemKind === ITEM_RED_SHELL ? { owner: this.owner + 1, target: this.target + 1, dropping: this.dropping } : {}),
+			...(this.itemKind === ITEM_RED_SHELL ? { owner: this.owner + 1, target: this.target + 1, dropping: this.dropping, turned: this.turned } : {}),
 		};
 		return {
 			id: this.entityId, x: this.x, y: this.y,
@@ -3061,11 +3078,22 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		dt: number,
 		platforms: Array<{ x: number; y: number; w: number; h: number }>
 	): boolean {
-		const direction = shell.vx < 0 ? -1 : 1;
+		let direction = shell.vx < 0 ? -1 : 1;
 		const isValid = (index: number) => {
 			const player = this.players[index];
 			return !!player && index !== shell.owner && player.connected && !player.finished && player.respawn <= 0;
 		};
+
+		// A target that jumped over the shell is not safe yet: the shell turns back once
+		// to chase it, as long as it is still close behind.
+		if (!shell.turned && shell.target >= 0 && isValid(shell.target)) {
+			const behind = (shell.x - this.players[shell.target].x) * direction;
+			if (behind > PLAYER_W && behind < RED_SHELL_UTURN_RANGE) {
+				shell.turned = true;
+				direction = -direction as -1 | 1;
+				shell.vx = direction * Math.max(VX_MIN, Math.abs(shell.vx) * 0.85);
+			}
+		}
 
 		// Keep the current lock unless the target vanished or the shell already passed it.
 		const locked = shell.target >= 0 && isValid(shell.target)
@@ -3091,7 +3119,7 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		const forwardDx = target ? this.redShellForwardDistance(shell, target, direction) : Number.POSITIVE_INFINITY;
 		if (target && Number.isFinite(forwardDx)) {
 			// Far targets: rush. Near targets: always stay faster than they run away.
-			desiredSpeed = VX_MIN + Math.max(0, forwardDx - 90) * 0.32;
+			desiredSpeed = VX_MIN + Math.max(0, forwardDx - 90) * 0.45;
 			if (forwardDx < 900) desiredSpeed = Math.max(desiredSpeed, target.vx * direction + RED_SHELL_CATCHUP);
 		}
 		desiredSpeed = Math.max(VX_MIN, Math.min(VX_MAX, desiredSpeed));
@@ -3108,7 +3136,18 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		const targetFeet = target ? target.y + PLAYER_H / 2 : 0;
 		const targetIsAbove = hasTarget && targetFeet < bottom - GRID_SIZE / 2;
 		const targetIsBelow = hasTarget && targetFeet > bottom + GRID_SIZE;
-		if (!this.hazardIsSupported(shell, HAZARD_SIZE, platforms)) return shell.dropping || !targetIsAbove;
+		if (!this.hazardIsSupported(shell, HAZARD_SIZE, platforms)) {
+			// Airborne and close: bend the trajectory toward the target, so jumping over
+			// or dropping under the shell at the last moment no longer works reliably.
+			if (target && hasTarget && forwardDx < RED_SHELL_AIR_RANGE) {
+				const time = Math.max(0.05, forwardDx / Math.max(1, nextSpeed));
+				const predictedY = target.y + target.vy * time;
+				const desiredVy = (predictedY - shell.y) / time;
+				const maxDelta = RED_SHELL_AIR_STEER * dt;
+				shell.vy += Math.max(-maxDelta, Math.min(maxDelta, desiredVy - shell.vy));
+			}
+			return shell.dropping || !targetIsAbove;
+		}
 		shell.dropping = false;
 		const front = shell.x + direction * HAZARD_SIZE / 2;
 		const lookahead = nextSpeed * RED_SHELL_LOOKAHEAD;
@@ -3116,6 +3155,19 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		// 1. Climb toward a target standing or jumping above: time the jump so the apex
 		//    lands on the target, predicting where it will be by then.
 		if (target && Number.isFinite(forwardDx)) {
+			// Ballistic intercept: when the shell will reach the target soon, aim the jump
+			// at where the target will be (its own jump arc included) at that moment.
+			const closing = Math.max(1, nextSpeed - target.vx * direction);
+			const meetTime = forwardDx / closing;
+			if (meetTime > 0.08 && meetTime < 0.55) {
+				const airborne = Math.abs(target.vy) > 1;
+				const predictedY = airborne ? target.y + target.vy * meetTime + GRAVITY * meetTime * meetTime / 2 : target.y;
+				const needed = (shell.y - predictedY + GRAVITY * meetTime * meetTime / 2) / meetTime;
+				if (shell.y - predictedY > PLAYER_H * 0.5 && needed <= RED_SHELL_MAX_JUMP) {
+					shell.vy = -needed;
+					return false;
+				}
+			}
 			const apexTime = Math.min(RED_SHELL_MAX_JUMP / GRAVITY, 0.6);
 			const predictedY = target.y + target.vy * apexTime * 0.5;
 			const rise = shell.y - predictedY;
@@ -3232,6 +3284,15 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 				if (shell.itemKind === ITEM_RED_SHELL) {
 					const sign = shell.vx < 0 ? -1 : 1;
 					shell.vx = sign * Math.max(VX_MIN, Math.min(VX_MAX, Math.abs(shell.vx)));
+					// Slightly longer reach against its locked target: grazes count as hits.
+					const target = shell.target >= 0 ? this.players[shell.target] : undefined;
+					if (target && shell.target !== shell.owner && target.connected && !target.finished && target.respawn <= 0
+						&& Math.abs(target.x - shell.x) * 2 < PLAYER_W + HAZARD_SIZE + RED_SHELL_HIT_MARGIN * 2
+						&& Math.abs(target.y - shell.y) * 2 < PLAYER_H + HAZARD_SIZE + RED_SHELL_HIT_MARGIN * 2) {
+						this.hitPlayer(shell.target);
+						this.removeHazard(shell.entityId);
+						continue;
+					}
 				}
 			}
 
@@ -3443,6 +3504,19 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		}
 	}
 
+	private groundShadeCache: { level: number; map: gfx.GroundShadeMap | null } | null = null;
+
+	/** Shade map of the current level's static ground, built once per level. */
+	private getGroundShadeMap(): gfx.GroundShadeMap | null {
+		if (this.groundShadeCache?.level === this.levelIndex) return this.groundShadeCache.map;
+		const ground = this.currentLevel().platforms
+			.filter(p => !p.move && ((p.skin ?? 'grass') === 'grass' || p.skin === 'mud'))
+			.map(p => ({ left: p.x - p.w / 2, top: p.y - p.h / 2, width: p.w, height: p.h }));
+		const map = ground.length > 0 ? new gfx.GroundShadeMap(ground, GRID_SIZE) : null;
+		this.groundShadeCache = { level: this.levelIndex, map };
+		return map;
+	}
+
 	/** Platforms, item boxes and finish line. */
 	private drawLevel(
 		ctx: CanvasRenderingContext2D,
@@ -3481,6 +3555,10 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 			return { left: b.x - width / 2, top: b.y - height / 2, width, height };
 		};
 
+		// Static ground (grass and mud) shares one shade map, so neighboring blocks blend.
+		const shadeMap = this.getGroundShadeMap();
+		const isGroundAt = (x: number, y: number) => shadeMap ? shadeMap.isGround(x, y) : false;
+
 		// Draw terrain as GRID_SIZE tiles, preserving each skin's edge rules.
 		for (const block of platforms) {
 			const r = rectOf(block);
@@ -3504,7 +3582,8 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 					const tileW = Math.min(GRID_SIZE, width - column * GRID_SIZE);
 					const tileH = Math.min(GRID_SIZE, height - row * GRID_SIZE);
 					let key: string;
-					if (skin === 'grass') key = row === 0 ? 'block-grass-floor' : 'block-grass-grass';
+					// The grassy top row only where the ground is open to the sky (not under mud).
+					if (skin === 'grass') key = row === 0 && !isGroundAt(x + tileW / 2, y - GRID_SIZE / 2) ? 'block-grass-floor' : 'block-grass-grass';
 					else if (skin === 'platform') key = row === rows - 1 && column === 0 ? 'block-platform-left' : row === rows - 1 && column === columns - 1 ? 'block-platform-right' : 'block-platform-full';
 					else if (skin === 'vertical-trampoline' || skin === 'horizontal-trampoline') key = 'block-trampoline';
 					else if (skin === 'mud') key = 'block-mud';
@@ -3519,13 +3598,16 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 					} else { ctx.fillStyle = '#556'; ctx.fillRect(x, y, tileW, tileH); }
 				}
 			}
-			gfx.drawPlatformShading(ctx, r, GRID_SIZE, skin);
+			if (skin === 'grass' && shadeMap && !block.def.move) shadeMap.draw(ctx, r);
+			else gfx.drawPlatformShading(ctx, r, GRID_SIZE, skin);
 			if (skin === 'mud') gfx.drawMudDecor(ctx, r, time, Math.round(block.def.x));
 		}
 
 		// Grass blades and flowers on top of grass surfaces.
 		for (const b of platforms) {
-			if ((b.def.skin ?? 'grass') === 'grass') gfx.drawGrassDecor(ctx, rectOf(b), time, view.left, view.right);
+			if ((b.def.skin ?? 'grass') !== 'grass') continue;
+			const r = rectOf(b);
+			gfx.drawGrassDecor(ctx, r, time, view.left, view.right, x => !isGroundAt(x, r.top - 4));
 		}
 
 		// Cycle through the item-box sprite-sheet frames, using the same timing approach as red shells.

@@ -8,6 +8,28 @@ interface Changelog {
 
 export const CHANGELOGS: Changelog[] = [
 	{
+		version: "1.5.10",
+		date: 1795449600000, // Mon. 23 nov 2026 at 5:00 PM
+		title: "Tougher red shells",
+		lines: [
+			"<ust>Rally:</ust> red shells are much harder to dodge: faster, they aim at where you will land, bend toward you in the air and turn back once if you jump over them",
+			"<ust>Rally:</ust> more item boxes on every level",
+			"<ust>Rally:</ust> smoother ground shading, no more seams between grass blocks (especially on *Muddy Canyon*)",
+			"<ust>Trust Issues:</ust> new icon and lighter HUD",
+			"<ust>Hunt:</ust> new icon",
+		]
+	},
+	{
+		version: "1.5.9",
+		date: 1795104000000, // Thu. 19 nov 2026 at 5:00 PM
+		title: "Trust Issues",
+		lines: [
+			"<ust>New gamemode:</ust> trust issues, reach the 5 floating zones by walking on invisible platforms (computer only)",
+			"<ust>Trust Issues:</ust> press *E* to explode and paint the platforms around you, for you and everybody else",
+			"<ust>Trust Issues:</ust> 10 / 5 / 2 points for the first three players on each zone, branches leading nowhere, bots and a tutorial",
+		]
+	},
+	{
 		version: "1.5.8",
 		date: 1794931200000, // Tue. 17 nov 2026 at 5:00 PM
 		title: "New Rally levels",
