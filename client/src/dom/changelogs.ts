@@ -15,7 +15,8 @@ export const CHANGELOGS: Changelog[] = [
 			"<ust>Rally:</ust> red shells are much harder to dodge: faster, they aim at where you will land, bend toward you in the air and turn back once if you jump over them",
 			"<ust>Rally:</ust> more item boxes on every level",
 			"<ust>Rally:</ust> smoother ground shading, no more seams between grass blocks (especially on *Muddy Canyon*)",
-			"<ust>Trust Issues:</ust> new icon",
+			"<ust>Trust Issues:</ust> new icon and lighter HUD",
+			"<ust>Hunt:</ust> new icon",
 		]
 	},
 	{
