@@ -8,6 +8,18 @@ interface Changelog {
 
 export const CHANGELOGS: Changelog[] = [
 	{
+		version: "1.5.10",
+		date: 1795449600000, // Mon. 23 nov 2026 at 5:00 PM
+		title: "Tougher red shells",
+		lines: [
+			"<ust>Rally:</ust> red shells are much harder to dodge: faster, they aim at where you will land, bend toward you in the air and turn back once if you jump over them",
+			"<ust>Rally:</ust> more item boxes on every level",
+			"<ust>Rally:</ust> smoother ground shading, no more seams between grass blocks (especially on *Muddy Canyon*)",
+			"<ust>Trust Issues:</ust> new icon and lighter HUD",
+			"<ust>Hunt:</ust> new icon",
+		]
+	},
+	{
 		version: "1.5.9",
 		date: 1795104000000, // Thu. 19 nov 2026 at 5:00 PM
 		title: "Trust Issues",

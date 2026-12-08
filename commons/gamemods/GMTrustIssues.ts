@@ -271,7 +271,7 @@ export class GMTrustIssues extends GameMode implements TrustState {
 
 	/** Everything is drawn by three.js; the icon is listed because the loader waits for at least one image. */
 	static readonly TEXTURES = {
-		'icon': "/assets/games/trustIssues/icon.svg",
+		'icon': "/assets/games/trustIssues/icon.png",
 	};
 
 

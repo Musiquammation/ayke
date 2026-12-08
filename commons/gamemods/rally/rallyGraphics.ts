@@ -460,11 +460,175 @@ export function drawPlatformShading(ctx: CanvasRenderingContext2D, r: Rect, grid
 	ctx.fillRect(r.left, r.top + grid * 0.6, r.width, r.height - grid * 0.6);
 }
 
+/**
+ * Ambient-occlusion map shared by every static ground block (grass and mud) of a level.
+ *
+ * Shading each platform from its own top edge leaves hard seams wherever two ground
+ * blocks meet at different heights (steps, a mud pool set into the ground...). Here the
+ * darkness of a point depends on its distance to the open sky, computed once over the
+ * whole terrain: adjacent blocks blend seamlessly, a step lights its cliff face, and pit
+ * walls only catch light near their rim.
+ */
+export class GroundShadeMap {
+	private readonly cols: number;
+	private readonly rows: number;
+	private readonly originX: number;
+	private readonly originY: number;
+	private readonly solid: Uint8Array;
+	private readonly darkness: Float32Array;
+	private canvas: HTMLCanvasElement | null = null;
+
+	constructor(
+		private readonly ground: Rect[],
+		private readonly grid: number,
+		private readonly cell = 16,
+	) {
+		const left = Math.min(...ground.map(r => r.left)) - cell * 2;
+		const right = Math.max(...ground.map(r => r.left + r.width)) + cell * 2;
+		const top = Math.min(...ground.map(r => r.top)) - cell * 2;
+		const bottom = Math.max(...ground.map(r => r.top + r.height));
+		this.originX = left;
+		this.originY = top;
+		this.cols = Math.max(1, Math.ceil((right - left) / cell));
+		this.rows = Math.max(1, Math.ceil((bottom - top) / cell));
+		const { cols, rows } = this;
+
+		this.solid = new Uint8Array(cols * rows);
+		for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+			const x = left + (i + 0.5) * cell, y = top + (j + 0.5) * cell;
+			this.solid[j * cols + i] = this.isGround(x, y) ? 1 : 0;
+		}
+
+		// Column surfaces (first ground cell from the top, rows when none).
+		const surface = new Int32Array(cols).fill(rows);
+		for (let i = 0; i < cols; i++) {
+			for (let j = 0; j < rows; j++) if (this.solid[j * cols + i]) { surface[i] = j; break; }
+		}
+		// Sky-lit air: air above its column surface. In a column without ground (a pit),
+		// air only counts down to the lower rim of the pit, so deep pit walls stay dark.
+		const nearestSurface = (i: number, step: number) => {
+			for (let k = i + step; k >= 0 && k < cols; k += step) if (surface[k] < rows) return surface[k];
+			return 0;
+		};
+		const INF = 1e9;
+		const dist = new Float32Array(cols * rows).fill(INF);
+		for (let i = 0; i < cols; i++) {
+			const limit = surface[i] < rows ? rows : Math.max(nearestSurface(i, -1), nearestSurface(i, 1)) + 1;
+			for (let j = 0; j < Math.min(rows, limit); j++) {
+				if (!this.solid[j * cols + i]) dist[j * cols + i] = 0;
+			}
+		}
+
+		// Two-pass chamfer distance transform (in cells).
+		const A = 1, D = Math.SQRT2;
+		const relax = (idx: number, other: number, cost: number) => {
+			const v = dist[other] + cost;
+			if (v < dist[idx]) dist[idx] = v;
+		};
+		for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+			const idx = j * cols + i;
+			if (i > 0) relax(idx, idx - 1, A);
+			if (j > 0) {
+				relax(idx, idx - cols, A);
+				if (i > 0) relax(idx, idx - cols - 1, D);
+				if (i < cols - 1) relax(idx, idx - cols + 1, D);
+			}
+		}
+		for (let j = rows - 1; j >= 0; j--) for (let i = cols - 1; i >= 0; i--) {
+			const idx = j * cols + i;
+			if (i < cols - 1) relax(idx, idx + 1, A);
+			if (j < rows - 1) {
+				relax(idx, idx + cols, A);
+				if (i < cols - 1) relax(idx, idx + cols + 1, D);
+				if (i > 0) relax(idx, idx + cols - 1, D);
+			}
+		}
+
+		// Same falloff as before: light for ~0.6 rows, full darkness after ~7 rows.
+		this.darkness = new Float32Array(cols * rows);
+		const start = grid * 0.6, span = grid * 6.4;
+		for (let k = 0; k < dist.length; k++) {
+			if (!this.solid[k]) continue;
+			const depth = Math.max(0, (dist[k] - 0.5) * cell);
+			const t = Math.max(0, Math.min(1, (depth - start) / span));
+			this.darkness[k] = t * t * (3 - 2 * t) * 0.62;
+		}
+	}
+
+	/** True when (x, y) lies inside a static ground block. */
+	isGround(x: number, y: number): boolean {
+		for (const r of this.ground) {
+			if (x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height) return true;
+		}
+		return false;
+	}
+
+	private getCanvas(): HTMLCanvasElement | null {
+		if (this.canvas) return this.canvas;
+		if (typeof document === 'undefined') return null;
+		const canvas = document.createElement('canvas');
+		canvas.width = this.cols;
+		canvas.height = this.rows;
+		const c = canvas.getContext('2d');
+		if (!c) return null;
+		const image = c.createImageData(this.cols, this.rows);
+		// Air cells take the darkness of their darkest neighbor, so the smoothed edge of
+		// a deep wall does not brighten (air itself is clipped away when drawing).
+		const shade = new Float32Array(this.darkness);
+		for (let j = 0; j < this.rows; j++) for (let i = 0; i < this.cols; i++) {
+			const k = j * this.cols + i;
+			if (this.solid[k]) continue;
+			let best = 0;
+			for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+				const ii = i + di, jj = j + dj;
+				if (ii < 0 || jj < 0 || ii >= this.cols || jj >= this.rows) continue;
+				best = Math.max(best, this.darkness[jj * this.cols + ii]);
+			}
+			shade[k] = best;
+		}
+		for (let k = 0; k < shade.length; k++) {
+			image.data[k * 4] = 10;
+			image.data[k * 4 + 1] = 5;
+			image.data[k * 4 + 2] = 20;
+			image.data[k * 4 + 3] = Math.round(shade[k] * 255);
+		}
+		c.putImageData(image, 0, 0);
+		this.canvas = canvas;
+		return canvas;
+	}
+
+	/** Darken the part of the terrain inside `clip` (one ground block). */
+	draw(ctx: CanvasRenderingContext2D, clip: Rect) {
+		const canvas = this.getCanvas();
+		if (!canvas) return;
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(clip.left, clip.top, clip.width + 0.5, clip.height + 0.5);
+		ctx.clip();
+		ctx.imageSmoothingEnabled = true;
+		ctx.imageSmoothingQuality = 'high';
+		const sx = Math.max(0, Math.floor((clip.left - this.originX) / this.cell) - 1);
+		const sy = Math.max(0, Math.floor((clip.top - this.originY) / this.cell) - 1);
+		const ex = Math.min(this.cols, Math.ceil((clip.left + clip.width - this.originX) / this.cell) + 1);
+		const ey = Math.min(this.rows, Math.ceil((clip.top + clip.height - this.originY) / this.cell) + 1);
+		if (ex > sx && ey > sy) {
+			ctx.drawImage(canvas, sx, sy, ex - sx, ey - sy,
+				this.originX + sx * this.cell, this.originY + sy * this.cell,
+				(ex - sx) * this.cell, (ey - sy) * this.cell);
+		}
+		ctx.restore();
+	}
+}
+
 const GRASS_COLORS = ['#58b33a', '#6fcf45', '#3f9a32', '#8be05a'];
 const FLOWER_COLORS = ['#ffe25c', '#ff7aa8', '#ffffff', '#b38cff', '#ff8c42'];
 
 /** Swaying grass blades and small flowers along the top edge of a grass platform. */
-export function drawGrassDecor(ctx: CanvasRenderingContext2D, r: Rect, time: number, viewLeft: number, viewRight: number) {
+export function drawGrassDecor(
+	ctx: CanvasRenderingContext2D, r: Rect, time: number, viewLeft: number, viewRight: number,
+	/** False where the top edge is covered (mud or another ground block lying on it). */
+	isExposed: (x: number) => boolean = () => true,
+) {
 	const start = Math.max(r.left, Math.floor(viewLeft / 9) * 9);
 	const end = Math.min(r.left + r.width, viewRight);
 	if (end <= start) return;
@@ -472,6 +636,7 @@ export function drawGrassDecor(ctx: CanvasRenderingContext2D, r: Rect, time: num
 	ctx.lineCap = 'round';
 	ctx.lineWidth = 3;
 	for (let x = start; x < end; x += 9) {
+		if (!isExposed(x)) continue;
 		const id = Math.round(x);
 		const h = 7 + hash01(id) * 13;
 		const sway = Math.sin(time * 2.2 + x * 0.045) * 3.5 + Math.sin(time * 3.7 + x * 0.11) * 1.2;
