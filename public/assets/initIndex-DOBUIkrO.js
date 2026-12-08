@@ -39173,6 +39173,144 @@ function drawPlatformShading(ctx, r, grid, skin) {
 	ctx.fillStyle = gradient;
 	ctx.fillRect(r.left, r.top + grid * .6, r.width, r.height - grid * .6);
 }
+/**
+* Ambient-occlusion map shared by every static ground block (grass and mud) of a level.
+*
+* Shading each platform from its own top edge leaves hard seams wherever two ground
+* blocks meet at different heights (steps, a mud pool set into the ground...). Here the
+* darkness of a point depends on its distance to the open sky, computed once over the
+* whole terrain: adjacent blocks blend seamlessly, a step lights its cliff face, and pit
+* walls only catch light near their rim.
+*/
+var GroundShadeMap = class {
+	ground;
+	grid;
+	cell;
+	cols;
+	rows;
+	originX;
+	originY;
+	solid;
+	darkness;
+	canvas = null;
+	constructor(ground, grid, cell = 16) {
+		this.ground = ground;
+		this.grid = grid;
+		this.cell = cell;
+		const left = Math.min(...ground.map((r) => r.left)) - cell * 2;
+		const right = Math.max(...ground.map((r) => r.left + r.width)) + cell * 2;
+		const top = Math.min(...ground.map((r) => r.top)) - cell * 2;
+		const bottom = Math.max(...ground.map((r) => r.top + r.height));
+		this.originX = left;
+		this.originY = top;
+		this.cols = Math.max(1, Math.ceil((right - left) / cell));
+		this.rows = Math.max(1, Math.ceil((bottom - top) / cell));
+		const { cols, rows } = this;
+		this.solid = new Uint8Array(cols * rows);
+		for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+			const x = left + (i + .5) * cell, y = top + (j + .5) * cell;
+			this.solid[j * cols + i] = this.isGround(x, y) ? 1 : 0;
+		}
+		const surface = new Int32Array(cols).fill(rows);
+		for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) if (this.solid[j * cols + i]) {
+			surface[i] = j;
+			break;
+		}
+		const nearestSurface = (i, step) => {
+			for (let k = i + step; k >= 0 && k < cols; k += step) if (surface[k] < rows) return surface[k];
+			return 0;
+		};
+		const dist = new Float32Array(cols * rows).fill(1e9);
+		for (let i = 0; i < cols; i++) {
+			const limit = surface[i] < rows ? rows : Math.max(nearestSurface(i, -1), nearestSurface(i, 1)) + 1;
+			for (let j = 0; j < Math.min(rows, limit); j++) if (!this.solid[j * cols + i]) dist[j * cols + i] = 0;
+		}
+		const A = 1, D = Math.SQRT2;
+		const relax = (idx, other, cost) => {
+			const v = dist[other] + cost;
+			if (v < dist[idx]) dist[idx] = v;
+		};
+		for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+			const idx = j * cols + i;
+			if (i > 0) relax(idx, idx - 1, A);
+			if (j > 0) {
+				relax(idx, idx - cols, A);
+				if (i > 0) relax(idx, idx - cols - 1, D);
+				if (i < cols - 1) relax(idx, idx - cols + 1, D);
+			}
+		}
+		for (let j = rows - 1; j >= 0; j--) for (let i = cols - 1; i >= 0; i--) {
+			const idx = j * cols + i;
+			if (i < cols - 1) relax(idx, idx + 1, A);
+			if (j < rows - 1) {
+				relax(idx, idx + cols, A);
+				if (i < cols - 1) relax(idx, idx + cols + 1, D);
+				if (i > 0) relax(idx, idx + cols - 1, D);
+			}
+		}
+		this.darkness = new Float32Array(cols * rows);
+		const start = grid * .6, span = grid * 6.4;
+		for (let k = 0; k < dist.length; k++) {
+			if (!this.solid[k]) continue;
+			const depth = Math.max(0, (dist[k] - .5) * cell);
+			const t = Math.max(0, Math.min(1, (depth - start) / span));
+			this.darkness[k] = t * t * (3 - 2 * t) * .62;
+		}
+	}
+	/** True when (x, y) lies inside a static ground block. */
+	isGround(x, y) {
+		for (const r of this.ground) if (x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height) return true;
+		return false;
+	}
+	getCanvas() {
+		if (this.canvas) return this.canvas;
+		if (typeof document === "undefined") return null;
+		const canvas = document.createElement("canvas");
+		canvas.width = this.cols;
+		canvas.height = this.rows;
+		const c = canvas.getContext("2d");
+		if (!c) return null;
+		const image = c.createImageData(this.cols, this.rows);
+		const shade = new Float32Array(this.darkness);
+		for (let j = 0; j < this.rows; j++) for (let i = 0; i < this.cols; i++) {
+			const k = j * this.cols + i;
+			if (this.solid[k]) continue;
+			let best = 0;
+			for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+				const ii = i + di, jj = j + dj;
+				if (ii < 0 || jj < 0 || ii >= this.cols || jj >= this.rows) continue;
+				best = Math.max(best, this.darkness[jj * this.cols + ii]);
+			}
+			shade[k] = best;
+		}
+		for (let k = 0; k < shade.length; k++) {
+			image.data[k * 4] = 10;
+			image.data[k * 4 + 1] = 5;
+			image.data[k * 4 + 2] = 20;
+			image.data[k * 4 + 3] = Math.round(shade[k] * 255);
+		}
+		c.putImageData(image, 0, 0);
+		this.canvas = canvas;
+		return canvas;
+	}
+	/** Darken the part of the terrain inside `clip` (one ground block). */
+	draw(ctx, clip) {
+		const canvas = this.getCanvas();
+		if (!canvas) return;
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(clip.left, clip.top, clip.width + .5, clip.height + .5);
+		ctx.clip();
+		ctx.imageSmoothingEnabled = true;
+		ctx.imageSmoothingQuality = "high";
+		const sx = Math.max(0, Math.floor((clip.left - this.originX) / this.cell) - 1);
+		const sy = Math.max(0, Math.floor((clip.top - this.originY) / this.cell) - 1);
+		const ex = Math.min(this.cols, Math.ceil((clip.left + clip.width - this.originX) / this.cell) + 1);
+		const ey = Math.min(this.rows, Math.ceil((clip.top + clip.height - this.originY) / this.cell) + 1);
+		if (ex > sx && ey > sy) ctx.drawImage(canvas, sx, sy, ex - sx, ey - sy, this.originX + sx * this.cell, this.originY + sy * this.cell, (ex - sx) * this.cell, (ey - sy) * this.cell);
+		ctx.restore();
+	}
+};
 var GRASS_COLORS = [
 	"#58b33a",
 	"#6fcf45",
@@ -39187,7 +39325,7 @@ var FLOWER_COLORS = [
 	"#ff8c42"
 ];
 /** Swaying grass blades and small flowers along the top edge of a grass platform. */
-function drawGrassDecor(ctx, r, time, viewLeft, viewRight) {
+function drawGrassDecor(ctx, r, time, viewLeft, viewRight, isExposed = () => true) {
 	const start = Math.max(r.left, Math.floor(viewLeft / 9) * 9);
 	const end = Math.min(r.left + r.width, viewRight);
 	if (end <= start) return;
@@ -39195,6 +39333,7 @@ function drawGrassDecor(ctx, r, time, viewLeft, viewRight) {
 	ctx.lineCap = "round";
 	ctx.lineWidth = 3;
 	for (let x = start; x < end; x += 9) {
+		if (!isExposed(x)) continue;
 		const id = Math.round(x);
 		const h = 7 + hash01(id) * 13;
 		const sway = Math.sin(time * 2.2 + x * .045) * 3.5 + Math.sin(time * 3.7 + x * .11) * 1.2;
@@ -39903,11 +40042,14 @@ var BANANA_SPEED = 840;
 var BANANA_JUMP = -360;
 var SHELL_SPEED$1 = 820;
 var VX_MIN = SHELL_SPEED$1 * .72;
-var VX_MAX = SHELL_SPEED$1 * 1.35;
-var RED_SHELL_ACCEL = 1400;
+var VX_MAX = SHELL_SPEED$1 * 1.55;
+var RED_SHELL_ACCEL = 2400;
 var SHELL_JUMP_VELOCITY = 560;
-var RED_SHELL_CATCHUP = 260;
-var RED_SHELL_MAX_JUMP = 1080;
+var RED_SHELL_CATCHUP = 400;
+var RED_SHELL_MAX_JUMP = 1180;
+var RED_SHELL_AIR_STEER = 2600;
+var RED_SHELL_AIR_RANGE = 320;
+var RED_SHELL_UTURN_RANGE = 420;
 var RED_SHELL_LOOKAHEAD = .22;
 var BLUE_SHELL_SPEED = SHELL_SPEED$1 * 1.08;
 var BLUE_SHELL_VERTICAL_ACCEL = 8e3;
@@ -40173,6 +40315,38 @@ var LEVELS$1 = (function() {
 				{
 					x: 55,
 					y: 13
+				},
+				{
+					x: 24,
+					y: -3
+				},
+				{
+					x: 28,
+					y: -3
+				},
+				{
+					x: 39,
+					y: -6
+				},
+				{
+					x: 43,
+					y: -6
+				},
+				{
+					x: 3,
+					y: 13
+				},
+				{
+					x: 5,
+					y: 13
+				},
+				{
+					x: 15,
+					y: 9
+				},
+				{
+					x: 13,
+					y: 9
 				}
 			],
 			checkpoints: [
@@ -40671,6 +40845,74 @@ var LEVELS$1 = (function() {
 				{
 					x: 139,
 					y: 11
+				},
+				{
+					x: 3,
+					y: 15
+				},
+				{
+					x: 5,
+					y: 15
+				},
+				{
+					x: 7,
+					y: 15
+				},
+				{
+					x: 36,
+					y: 12
+				},
+				{
+					x: 37,
+					y: 12
+				},
+				{
+					x: 45,
+					y: 14
+				},
+				{
+					x: 46,
+					y: 14
+				},
+				{
+					x: 56,
+					y: 6
+				},
+				{
+					x: 94,
+					y: 11
+				},
+				{
+					x: 95,
+					y: 11
+				},
+				{
+					x: 110,
+					y: 12
+				},
+				{
+					x: 145,
+					y: 21
+				},
+				{
+					x: 148,
+					y: 21
+				},
+				{
+					x: 151,
+					y: 21
+				},
+				{
+					x: 154,
+					y: 21
+				},
+				{
+					x: 157,
+					y: 21
+				},
+				{
+					x: 160,
+					y: 21
 				}
 			],
 			checkpoints: [
@@ -40969,6 +41211,98 @@ var LEVELS$1 = (function() {
 				{
 					x: 115,
 					y: 13
+				},
+				{
+					x: 2,
+					y: 13
+				},
+				{
+					x: 6,
+					y: 13
+				},
+				{
+					x: 12,
+					y: 11
+				},
+				{
+					x: 13,
+					y: 11
+				},
+				{
+					x: 22,
+					y: 13
+				},
+				{
+					x: 24,
+					y: 12
+				},
+				{
+					x: 29,
+					y: 13
+				},
+				{
+					x: 36,
+					y: 13
+				},
+				{
+					x: 40,
+					y: 13
+				},
+				{
+					x: 50,
+					y: 7
+				},
+				{
+					x: 60,
+					y: 13
+				},
+				{
+					x: 62,
+					y: 13
+				},
+				{
+					x: 64,
+					y: 11
+				},
+				{
+					x: 65,
+					y: 11
+				},
+				{
+					x: 68,
+					y: 13
+				},
+				{
+					x: 87,
+					y: 13
+				},
+				{
+					x: 92,
+					y: 12
+				},
+				{
+					x: 105,
+					y: 10
+				},
+				{
+					x: 107,
+					y: 13
+				},
+				{
+					x: 110,
+					y: 11
+				},
+				{
+					x: 111,
+					y: 11
+				},
+				{
+					x: 113,
+					y: 13
+				},
+				{
+					x: 118,
+					y: 13
 				}
 			],
 			checkpoints: [
@@ -41248,6 +41582,62 @@ var LEVELS$1 = (function() {
 				},
 				{
 					x: 104,
+					y: 12
+				},
+				{
+					x: 2,
+					y: 13
+				},
+				{
+					x: 8,
+					y: 12
+				},
+				{
+					x: 15,
+					y: 11
+				},
+				{
+					x: 17,
+					y: 13
+				},
+				{
+					x: 18,
+					y: 13
+				},
+				{
+					x: 53,
+					y: 12
+				},
+				{
+					x: 57,
+					y: 12
+				},
+				{
+					x: 58,
+					y: 10
+				},
+				{
+					x: 65,
+					y: 12
+				},
+				{
+					x: 74,
+					y: 12
+				},
+				{
+					x: 78,
+					y: 12
+				},
+				{
+					x: 81,
+					y: 12
+				},
+				{
+					x: 101,
+					y: 12
+				},
+				{
+					x: 107,
 					y: 12
 				}
 			],
@@ -41541,6 +41931,110 @@ var LEVELS$1 = (function() {
 				},
 				{
 					x: 119,
+					y: 6
+				},
+				{
+					x: 2,
+					y: 7
+				},
+				{
+					x: 8,
+					y: 7
+				},
+				{
+					x: 10,
+					y: 6
+				},
+				{
+					x: 16,
+					y: 5
+				},
+				{
+					x: 17,
+					y: 5
+				},
+				{
+					x: 23,
+					y: 7
+				},
+				{
+					x: 26,
+					y: 10
+				},
+				{
+					x: 29,
+					y: 10
+				},
+				{
+					x: 38,
+					y: 10
+				},
+				{
+					x: 44,
+					y: 9
+				},
+				{
+					x: 49,
+					y: 10
+				},
+				{
+					x: 56,
+					y: 12
+				},
+				{
+					x: 58,
+					y: 10
+				},
+				{
+					x: 70,
+					y: 8
+				},
+				{
+					x: 75,
+					y: 11
+				},
+				{
+					x: 77,
+					y: 12
+				},
+				{
+					x: 79,
+					y: 12
+				},
+				{
+					x: 86,
+					y: 14
+				},
+				{
+					x: 91,
+					y: 13
+				},
+				{
+					x: 92,
+					y: 14
+				},
+				{
+					x: 102,
+					y: 6
+				},
+				{
+					x: 108,
+					y: 4
+				},
+				{
+					x: 109,
+					y: 4
+				},
+				{
+					x: 115,
+					y: 5
+				},
+				{
+					x: 117,
+					y: 6
+				},
+				{
+					x: 122,
 					y: 6
 				}
 			],
@@ -42772,6 +43266,8 @@ var Shell$1 = class extends Entity$1 {
 	target = -1;
 	/** Red shell wedged in mid-air: it stops climbing walls until it lands. */
 	dropping = false;
+	/** Red shell already used its single U-turn. */
+	turned = false;
 	constructor(entityId) {
 		super("shell", entityId, -1, HAZARD_SIZE);
 	}
@@ -42786,6 +43282,7 @@ var Shell$1 = class extends Entity$1 {
 		this.owner = (state.owner ?? 0) - 1;
 		this.target = (state.target ?? 0) - 1;
 		this.dropping = state.dropping ?? false;
+		this.turned = state.turned ?? false;
 		this.active = true;
 	}
 	save() {
@@ -42799,7 +43296,8 @@ var Shell$1 = class extends Entity$1 {
 			...this.itemKind === ITEM_RED_SHELL$1 ? {
 				owner: this.owner + 1,
 				target: this.target + 1,
-				dropping: this.dropping
+				dropping: this.dropping,
+				turned: this.turned
 			} : {}
 		};
 		return {
@@ -43758,11 +44256,19 @@ var GMRally = class GMRally extends GameMode {
 	* Returns true when an airborne shell should slide down walls rather than climb them.
 	*/
 	steerRedShell(shell, dt, platforms) {
-		const direction = shell.vx < 0 ? -1 : 1;
+		let direction = shell.vx < 0 ? -1 : 1;
 		const isValid = (index) => {
 			const player = this.players[index];
 			return !!player && index !== shell.owner && player.connected && !player.finished && player.respawn <= 0;
 		};
+		if (!shell.turned && shell.target >= 0 && isValid(shell.target)) {
+			const behind = (shell.x - this.players[shell.target].x) * direction;
+			if (behind > PLAYER_W$1 && behind < RED_SHELL_UTURN_RANGE) {
+				shell.turned = true;
+				direction = -direction;
+				shell.vx = direction * Math.max(VX_MIN, Math.abs(shell.vx) * .85);
+			}
+		}
 		if ((shell.target >= 0 && isValid(shell.target) && (this.players[shell.target].x - shell.x) * direction >= -48 ? shell.target : -1) < 0) {
 			let best = -1;
 			let bestDistance = Number.POSITIVE_INFINITY;
@@ -43781,7 +44287,7 @@ var GMRally = class GMRally extends GameMode {
 		let desiredSpeed = SHELL_SPEED$1;
 		const forwardDx = target ? this.redShellForwardDistance(shell, target, direction) : Number.POSITIVE_INFINITY;
 		if (target && Number.isFinite(forwardDx)) {
-			desiredSpeed = VX_MIN + Math.max(0, forwardDx - 90) * .32;
+			desiredSpeed = VX_MIN + Math.max(0, forwardDx - 90) * .45;
 			if (forwardDx < 900) desiredSpeed = Math.max(desiredSpeed, target.vx * direction + RED_SHELL_CATCHUP);
 		}
 		desiredSpeed = Math.max(VX_MIN, Math.min(VX_MAX, desiredSpeed));
@@ -43792,11 +44298,28 @@ var GMRally = class GMRally extends GameMode {
 		const targetFeet = target ? target.y + PLAYER_H$1 / 2 : 0;
 		const targetIsAbove = hasTarget && targetFeet < bottom - GRID_SIZE / 2;
 		const targetIsBelow = hasTarget && targetFeet > bottom + GRID_SIZE;
-		if (!this.hazardIsSupported(shell, HAZARD_SIZE, platforms)) return shell.dropping || !targetIsAbove;
+		if (!this.hazardIsSupported(shell, HAZARD_SIZE, platforms)) {
+			if (target && hasTarget && forwardDx < RED_SHELL_AIR_RANGE) {
+				const time = Math.max(.05, forwardDx / Math.max(1, nextSpeed));
+				const desiredVy = (target.y + target.vy * time - shell.y) / time;
+				const maxDelta = RED_SHELL_AIR_STEER * dt;
+				shell.vy += Math.max(-maxDelta, Math.min(maxDelta, desiredVy - shell.vy));
+			}
+			return shell.dropping || !targetIsAbove;
+		}
 		shell.dropping = false;
 		const front = shell.x + direction * HAZARD_SIZE / 2;
 		const lookahead = nextSpeed * RED_SHELL_LOOKAHEAD;
 		if (target && Number.isFinite(forwardDx)) {
+			const meetTime = forwardDx / Math.max(1, nextSpeed - target.vx * direction);
+			if (meetTime > .08 && meetTime < .55) {
+				const predictedY = Math.abs(target.vy) > 1 ? target.y + target.vy * meetTime + GRAVITY$4 * meetTime * meetTime / 2 : target.y;
+				const needed = (shell.y - predictedY + GRAVITY$4 * meetTime * meetTime / 2) / meetTime;
+				if (shell.y - predictedY > PLAYER_H$1 * .5 && needed <= RED_SHELL_MAX_JUMP) {
+					shell.vy = -needed;
+					return false;
+				}
+			}
 			const apexTime = Math.min(RED_SHELL_MAX_JUMP / GRAVITY$4, .6);
 			const predictedY = target.y + target.vy * apexTime * .5;
 			const rise = shell.y - predictedY;
@@ -43887,7 +44410,15 @@ var GMRally = class GMRally extends GameMode {
 					}
 					shell.dropping = true;
 				}
-				if (shell.itemKind === ITEM_RED_SHELL$1) shell.vx = (shell.vx < 0 ? -1 : 1) * Math.max(VX_MIN, Math.min(VX_MAX, Math.abs(shell.vx)));
+				if (shell.itemKind === ITEM_RED_SHELL$1) {
+					shell.vx = (shell.vx < 0 ? -1 : 1) * Math.max(VX_MIN, Math.min(VX_MAX, Math.abs(shell.vx)));
+					const target = shell.target >= 0 ? this.players[shell.target] : void 0;
+					if (target && shell.target !== shell.owner && target.connected && !target.finished && target.respawn <= 0 && Math.abs(target.x - shell.x) * 2 < 106 && Math.abs(target.y - shell.y) * 2 < 122) {
+						this.hitPlayer(shell.target);
+						this.removeHazard(shell.entityId);
+						continue;
+					}
+				}
 			}
 			if (shell.itemKind !== ITEM_BLUE_SHELL$1 && shell.x > level.finishX) shell.x = level.spawnX;
 			if (shell.itemKind !== ITEM_BLUE_SHELL$1 && shell.y > level.deathY) {
@@ -44064,6 +44595,23 @@ var GMRally = class GMRally extends GameMode {
 			ctx.restore();
 		}
 	}
+	groundShadeCache = null;
+	/** Shade map of the current level's static ground, built once per level. */
+	getGroundShadeMap() {
+		if (this.groundShadeCache?.level === this.levelIndex) return this.groundShadeCache.map;
+		const ground = this.currentLevel().platforms.filter((p) => !p.move && ((p.skin ?? "grass") === "grass" || p.skin === "mud")).map((p) => ({
+			left: p.x - p.w / 2,
+			top: p.y - p.h / 2,
+			width: p.w,
+			height: p.h
+		}));
+		const map = ground.length > 0 ? new GroundShadeMap(ground, GRID_SIZE) : null;
+		this.groundShadeCache = {
+			level: this.levelIndex,
+			map
+		};
+		return map;
+	}
 	/** Platforms, item boxes and finish line. */
 	drawLevel(ctx, imageLoader, data, view) {
 		const level = this.currentLevel();
@@ -44094,6 +44642,8 @@ var GMRally = class GMRally extends GameMode {
 				height
 			};
 		};
+		const shadeMap = this.getGroundShadeMap();
+		const isGroundAt = (x, y) => shadeMap ? shadeMap.isGround(x, y) : false;
 		for (const block of platforms) {
 			const r = rectOf(block);
 			const { left, top, width, height } = r;
@@ -44114,7 +44664,7 @@ var GMRally = class GMRally extends GameMode {
 				const tileW = Math.min(GRID_SIZE, width - column * GRID_SIZE);
 				const tileH = Math.min(GRID_SIZE, height - row * GRID_SIZE);
 				let key;
-				if (skin === "grass") key = row === 0 ? "block-grass-floor" : "block-grass-grass";
+				if (skin === "grass") key = row === 0 && !isGroundAt(x + tileW / 2, y - GRID_SIZE / 2) ? "block-grass-floor" : "block-grass-grass";
 				else if (skin === "platform") key = row === rows - 1 && column === 0 ? "block-platform-left" : row === rows - 1 && column === columns - 1 ? "block-platform-right" : "block-platform-full";
 				else if (skin === "vertical-trampoline" || skin === "horizontal-trampoline") key = "block-trampoline";
 				else if (skin === "mud") key = "block-mud";
@@ -44133,10 +44683,15 @@ var GMRally = class GMRally extends GameMode {
 					ctx.fillRect(x, y, tileW, tileH);
 				}
 			}
-			drawPlatformShading(ctx, r, GRID_SIZE, skin);
+			if (skin === "grass" && shadeMap && !block.def.move) shadeMap.draw(ctx, r);
+			else drawPlatformShading(ctx, r, GRID_SIZE, skin);
 			if (skin === "mud") drawMudDecor(ctx, r, time, Math.round(block.def.x));
 		}
-		for (const b of platforms) if ((b.def.skin ?? "grass") === "grass") drawGrassDecor(ctx, rectOf(b), time, view.left, view.right);
+		for (const b of platforms) {
+			if ((b.def.skin ?? "grass") !== "grass") continue;
+			const r = rectOf(b);
+			drawGrassDecor(ctx, r, time, view.left, view.right, (x) => !isGroundAt(x, r.top - 4));
+		}
 		for (const [i, b] of level.items.entries()) {
 			if (this.boxCooldowns[i] > 0) continue;
 			if (b.x < view.left - 80 || b.x > view.right + 80 || b.y < view.top - 80 || b.y > view.bottom + 80) continue;
@@ -92048,14 +92603,12 @@ var ClientData = class {
 		this.html = div("game-trustIssues-root");
 		const top = div("game-trustIssues-top");
 		this.time = div("game-trustIssues-time");
-		const goal = div("game-trustIssues-goal");
-		goal.textContent = `Reach the 5 zones: ${ZONE_POINTS.join(" / ")} pts for the first ones`;
-		top.append(this.time, goal);
+		top.append(this.time);
 		this.board = div("game-trustIssues-board");
 		this.feed = div("game-trustIssues-feed");
 		this.center = div("game-trustIssues-center");
 		this.hint = div("game-trustIssues-hint");
-		this.hint.textContent = "ZQSD: move · Mouse: look · Space: jump (hold: higher) · E: explode (paints the platforms around you)";
+		this.hint.textContent = "E: explode";
 		const cross = div("game-trustIssues-cross");
 		this.boom = this.createBoom();
 		this.html.append(this.boom, top, this.board, this.feed, this.center, this.hint, cross);
@@ -92100,6 +92653,7 @@ var ClientData = class {
 		if (!self) return;
 		if (this.lastExplosions >= 0 && self.explosions > this.lastExplosions) this.playBoom();
 		this.lastExplosions = self.explosions;
+		if (self.explosions > 0) this.hint.style.display = "none";
 		if (performance.now() - this.boomStart > BOOM_MS) this.boom.classList.remove("game-trustIssues-boom-on");
 	}
 	/** Camera shake strength (0 to 1), right after exploding. */
@@ -101497,7 +102051,7 @@ var GMTrustIssues = class GMTrustIssues extends GameMode {
 	}
 	static generateClientDom = generateClientDom;
 	/** Everything is drawn by three.js; the icon is listed because the loader waits for at least one image. */
-	static TEXTURES = { "icon": "/assets/games/trustIssues/icon.svg" };
+	static TEXTURES = { "icon": "/assets/games/trustIssues/icon.png" };
 	init() {}
 	getBotIds(count) {
 		return Array.from({ length: count }, () => 0);
@@ -102246,7 +102800,7 @@ var gamemods = {
 		skins: [],
 		collectibles: null,
 		tropheeRoalPixelsPerTrophy: 3.5,
-		iconExtension: "svg",
+		iconExtension: "png",
 		defaultPlayerCount: 4,
 		nodes: bots_trustIssues_default
 	},
@@ -104168,6 +104722,18 @@ var dynamicCssHandler = new DynamicCssHandler();
 //#endregion
 //#region client/src/dom/changelogs.ts
 var CHANGELOGS = [
+	{
+		version: "1.5.10",
+		date: 17954496e5,
+		title: "Tougher red shells",
+		lines: [
+			"<ust>Rally:</ust> red shells are much harder to dodge: faster, they aim at where you will land, bend toward you in the air and turn back once if you jump over them",
+			"<ust>Rally:</ust> more item boxes on every level",
+			"<ust>Rally:</ust> smoother ground shading, no more seams between grass blocks (especially on *Muddy Canyon*)",
+			"<ust>Trust Issues:</ust> new icon and lighter HUD",
+			"<ust>Hunt:</ust> new icon"
+		]
+	},
 	{
 		version: "1.5.9",
 		date: 1795104e6,
