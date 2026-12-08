@@ -138,15 +138,13 @@ export class ClientData {
 		this.html = div("game-trustIssues-root");
 		const top = div("game-trustIssues-top");
 		this.time = div("game-trustIssues-time");
-		const goal = div("game-trustIssues-goal");
-		goal.textContent = `Reach the ${ZONE_COUNT} zones: ${ZONE_POINTS.join(" / ")} pts for the first ones`;
-		top.append(this.time, goal);
+		top.append(this.time);
 
 		this.board = div("game-trustIssues-board");
 		this.feed = div("game-trustIssues-feed");
 		this.center = div("game-trustIssues-center");
 		this.hint = div("game-trustIssues-hint");
-		this.hint.textContent = "ZQSD: move · Mouse: look · Space: jump (hold: higher) · E: explode (paints the platforms around you)";
+		this.hint.textContent = "E: explode";
 
 		const cross = div("game-trustIssues-cross");
 		this.boom = this.createBoom();
@@ -205,6 +203,9 @@ export class ClientData {
 		if (this.lastExplosions >= 0 && self.explosions > this.lastExplosions)
 			this.playBoom();
 		this.lastExplosions = self.explosions;
+		// The "E: explode" hint goes away once the player has exploded once
+		if (self.explosions > 0)
+			this.hint.style.display = "none";
 		if (performance.now() - this.boomStart > BOOM_MS)
 			this.boom.classList.remove("game-trustIssues-boom-on");
 	}
