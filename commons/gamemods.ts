@@ -230,7 +230,7 @@ export const gamemods: Record<
 		skins: [],
 		collectibles: null,
 		tropheeRoalPixelsPerTrophy: 3.5,
-		iconExtension: 'svg',
+		iconExtension: 'png',
 		defaultPlayerCount: 4,
 		nodes: bots_trustIssues
 	},
