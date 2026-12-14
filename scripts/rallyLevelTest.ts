@@ -85,6 +85,8 @@ async function race(levelIndex: number, players: number, laps: number, timeLimit
 
 	for (let t = 0; t < timeLimit; t += DT) {
 		for (const bot of bots) for (const input of bot.play(game)) game.runInput(bot.playerIdx, input);
+		// No post-finish grace period: every bot gets the whole time limit to finish.
+		game.intermission = Number.MAX_VALUE;
 		game.run(DT, false, null);
 		game.players.forEach((p, i) => {
 			if (p.lapsCompleted > lastLap[i]) {

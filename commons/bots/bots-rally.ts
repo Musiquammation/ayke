@@ -206,7 +206,7 @@ function simulateStep(source: SimState, pressJump: boolean, rects: Rect[], level
     const grounded = isGrounded(s, rects);
     const pushingWall = wallInFront(s, rects);
 
-    if (pushingWall && grounded) {
+    if (pushingWall && grounded && s.vy >= 0) {
         s.facing = -s.facing; // running into a wall from the floor turns around
     } else if (pushingWall) {
         if (s.vy > 0) {
@@ -240,6 +240,9 @@ function simulateStep(source: SimState, pressJump: boolean, rects: Rect[], level
         if (!overlapsAt(nextX, s.y, rect)) continue;
         if (rect.trampoline >= 0 && rect.skin === "horizontal-trampoline") {
             s.vx = Math.sign(s.vx || s.facing) * -rect.trampoline;
+        } else if (rect.trampoline >= 0 && grounded) {
+            // Running into the side of a vertical spring on the ground launches too.
+            s.vy = -rect.trampoline;
         }
         if (nextX > oldX) nextX = rect.left - PLAYER_W / 2;
         else if (nextX < oldX) nextX = rect.right + PLAYER_W / 2;

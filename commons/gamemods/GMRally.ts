@@ -87,6 +87,9 @@ const BLUE_SHELL_VY_MAX = 1500; // Same limit as the fall speed of ground hazard
 const HAZARD_SIZE = 30;
 const HIT_KNOCKBACK = 560;
 const HIT_JUMP = 640;
+/** A hit always ends after this long, even without a proper landing (wedged on a corner, ...). */
+const HIT_MAX_TIME = 2.5;
+const TRAMPOLINE_TOP_TOLERANCE = 12;
 
 const SHELL_FRAME_SIZE = 16;
 const SHELL_FRAME_COUNT = 5; // red & green shells; the blue shell has no animation
@@ -189,7 +192,7 @@ const LEVELS = (function(){
 				{ x: 18, y: -3, w: 1, h: 7, skin: 'box' },
 				{ x: 21, y: -3, w: 1, h: 14, skin: 'box' },
 				{ x: 21, y: -2, w: 10, h: 1, skin: 'box' },
-				{ x: 19, y: 13, w: 10, h: 1, skin: 'mud', mud: 40 },
+				{ x: 19, y: 13, w: 10, h: 1, skin: 'mud', mud: 80 }, // 40 px/s took 16s to cross
 				{ x: 33, y: -10, w: 1, h: 22, skin: 'box' },
 				{ x: 35, y: -5, w: 1, h: 15, skin: 'box' },
 				{ x: 46, y: 5, w: 1, h: 9, skin: 'box' },
@@ -263,8 +266,9 @@ const LEVELS = (function(){
 				// Slow mud shortcut, then a spring straight up to the summit checkpoint.
 				{ x: 43, y: 9, w: 3 , h: 1, skin: 'mud', mud: 60 },
 				{ x: 46, y: 10, w: 2, h: 1, skin: 'vertical-trampoline', trampoline: 1150 },
-				{ x: 55, y: 7, w: 2, h: 31, skin: 'grass' },
-				{ x: 65, y: 16, w: 35, h: 22, skin: 'grass' },
+				// Summit ledge, wide enough to land on and to take a run-up before the big pit.
+				{ x: 54, y: 7, w: 3, h: 31, skin: 'grass' },
+				{ x: 63, y: 16, w: 37, h: 22, skin: 'grass' }, // the pit after the summit is 6 tiles wide (was 8)
 				{ x: 72, y: 14, w: 2, h: 1, skin: 'box' },
 				{ x: 66, y: 0, w: 1, h: 14, skin: 'box' },
 				{ x: 78, y: 13, w: 1, h: 1, skin: 'box' },
@@ -278,7 +282,7 @@ const LEVELS = (function(){
 				{ x: 119, y: 11, w: 1, h: 1, skin: 'box'},
 				{ x: 124, y: 12, w: 2, h: 1, skin: 'box'},
 				{ x: 131, y: 12, w: 2, h: 1, skin: 'box'},
-				{ x: 138, y: 12, w: 2, h: 1, skin: 'box'},
+				{ x: 138, y: 12, w: 3, h: 1, skin: 'box'}, // last box before the drop: a little wider
 				{ x: 143, y: 22, w: 25, h: 16, skin: 'grass'},
 			],
 			items: [
@@ -309,10 +313,10 @@ const LEVELS = (function(){
 				{x: 48, y: 15},
 				{x: 52, y: 15},
 				{x: 53, y: 14},
-				{x: 54, y: 15},
-				{x: 54, y: 13},
-				{x: 54, y: 10},
-				{x: 54, y: 7},
+				{x: 53, y: 15},
+				{x: 53, y: 12},
+				{x: 53, y: 9},
+				{x: 54, y: 6},
 
 				...Array.from({ length: 11 }, (_, i) => ({
 					x: 67 + 2 * i,
@@ -356,10 +360,16 @@ const LEVELS = (function(){
 			checkpoints: [
 				{ x: 0, y: 12, w: 1, h: 4 },
 				{ x: 30, y: 0, w: 1, h: 9  },
-				{ x: 46, y: 5, w: 11, h: 2  },
+				// Respawn on the summit ledge, not above the pit behind it.
+				{ x: 46, y: 5, w: 11, h: 2, spawn: { dx: 8.5, dy: 1.5 } },
 				{ x: 66, y: 14, w: 1, h: 2  },
 				{ x: 99, y: 2, w: 1, h: 8 },
-				{ x: 108, y: 9, w: 3, h: 4 },
+				// Respawn on the left end of the box: room for a run-up before the next gap.
+				{ x: 108, y: 9, w: 3, h: 4, spawn: { dx: 0.5, dy: 3.5 } },
+				// The floating boxes: a death no longer sends the player all the way back.
+				// Tall columns, so they cannot be jumped over.
+				{ x: 124, y: -2, w: 2, h: 14, spawn: { dx: 0.5, dy: 13.5 } },
+				{ x: 138, y: -2, w: 3, h: 14, spawn: { dx: 0.5, dy: 13.5 } },
 				{ x: 167.5, y: 3, w: 1, h: 19 },
 			],
 			subCheckpoints: [],
@@ -920,7 +930,19 @@ class PlatformBlock extends platformEngine.Block<ClientData, RallyEngineData> {
 		const horizontal = this.def.skin === 'horizontal-trampoline';
 		if (other.block instanceof PlayerBlock) {
 			if (horizontal) other.block.velocity.x = Math.sign(other.block.velocity.x || other.block.direction.dir || 1) * this.trampoline;
-			else other.block.velocity.y = -this.trampoline;
+			else {
+				// The top face always launches; a side launches only a player running
+				// into it on the ground. An airborne player touching the side (e.g.
+				// wedged under a ceiling next to the spring) would otherwise be glued
+				// there, relaunched into the ceiling every frame.
+				const top = this.y - this.def.h / 2;
+				const fromTop = other.block.y + PLAYER_H / 2 <= top + TRAMPOLINE_TOP_TOLERANCE;
+				if (!fromTop && !other.block.walker.onFloor()) return;
+				other.block.velocity.y = -this.trampoline;
+			}
+			// A spring is a landing: it ends a hit, otherwise a stunned player
+			// (no control, no horizontal speed) would bounce on it forever.
+			_engine.game.endHit(other.block.index);
 		} else if (other.block instanceof Entity) {
 			const entity = other.block as Entity & { vx?: number; vy?: number };
 			if (typeof entity.vx === 'number' && typeof entity.vy === 'number') {
@@ -976,6 +998,7 @@ class Player {
 	checkpoint = -1;
 	subCheckpoint = -1;
 	hit = false;
+	hitTimer = 0;
 	lapsCompleted = 0;
 	finished = false;
 	finishRank = -1;
@@ -1041,6 +1064,7 @@ class Player {
 		this.boostTimer = Math.max(0, this.boostTimer - dt);
 		this.slowTimer = Math.max(0, this.slowTimer - dt);
 		this.starTimer = Math.max(0, this.starTimer - dt);
+		this.hitTimer = Math.max(0, this.hitTimer - dt);
 	}
 
 	/** All controls are ignored during a hit, including buffered inputs. */
@@ -1075,7 +1099,9 @@ class Player {
 			(this.facing > 0 && block.walker.onRight()) ||
 			(this.facing < 0 && block.walker.onLeft());
 
-		if (pushingWall && onFloor) {
+		// Running into a wall on the floor turns around, unless a spring has just
+		// launched the player (moving up): it keeps running over the spring.
+		if (pushingWall && onFloor && block.velocity.y >= 0) {
 			this.facing = -this.facing;
 		} else if (pushingWall) {
 			this.slideOnWall(block, dt);
@@ -1127,7 +1153,7 @@ class Player {
 			item: this.item, pendingItem: this.pendingItem, itemRollTimer: this.itemRollTimer,
 			itemQueued: this.itemQueued, respawn: this.respawn,
 			checkpoint: this.checkpoint, subCheckpoint: this.subCheckpoint, hit: this.hit,
-			lapsCompleted: this.lapsCompleted, finished: this.finished,
+			hitTimer: this.hitTimer, lapsCompleted: this.lapsCompleted, finished: this.finished,
 			finishRank: this.finishRank, finalRanking: this.finalRanking, points: this.points,
 			lapFinishCounts: this.lapFinishCounts,
 		};
@@ -1144,6 +1170,7 @@ class Player {
 		this.itemRollTimer = obj.itemRollTimer ?? 0; this.itemQueued = obj.itemQueued ?? false;
 		this.respawn = obj.respawn ?? 0; this.checkpoint = obj.checkpoint ?? -1;
 		this.subCheckpoint = obj.subCheckpoint ?? -1; this.hit = obj.hit ?? false;
+		this.hitTimer = obj.hitTimer ?? 0;
 		this.lapsCompleted = obj.lapsCompleted ?? 0; this.finished = obj.finished ?? false;
 		this.finishRank = obj.finishRank ?? -1;
 		this.finalRanking = obj.finalRanking ?? -1;
@@ -2514,7 +2541,9 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		p.vx = block.velocity.x;
 		p.vy = block.velocity.y;
 
-		// A hit ends only on contact with the floor; landing discards all momentum.
+		// A hit ends on contact with the floor (landing discards all momentum),
+		// or after HIT_MAX_TIME when the player never lands cleanly.
+		if (p.hit && p.hitTimer <= 0) p.hit = false;
 		if (p.hit && block.walker.onFloor() && block.velocity.y >= 0) {
 			p.hit = false;
 			block.velocity.x = 0;
@@ -2679,7 +2708,7 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 			this.explodeBomb(hazard);
 		} else if (hazard instanceof BlueShell) {
 			// The blue shell only reacts to its target (the race leader) and explodes at once.
-			if (playerIndex !== this.findRaceLeader()) return;
+			if (playerIndex !== this.blueShellTarget()) return;
 			this.explodeAt(hazard.x, hazard.y, ITEM_BLUE_SHELL);
 			this.removeHazard(hazard.entityId);
 		} else if (hazard instanceof Shell) {
@@ -2906,6 +2935,11 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		return this.getRaceRanking()[0] ?? -1;
 	}
 
+	/** The blue shell hunts the best-ranked player still racing (finished players are safe). */
+	private blueShellTarget(): number {
+		return this.getRaceRanking().find(i => !this.players[i].finished && this.players[i].connected) ?? -1;
+	}
+
 	/** Called by Entity.detectCollision when a banana touches a platform. */
 	landBanana(id: number) {
 		const banana = this.getHazard(id);
@@ -2947,6 +2981,7 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		const block = this.getPlayerBlock(targetIndex);
 		if (!block) return false;
 		target.hit = true;
+		target.hitTimer = HIT_MAX_TIME;
 		target.jumpBuffer = 0;
 		target.itemQueued = false;
 		// The impulse is opposite the player's running direction.
@@ -2957,6 +2992,16 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		target.vx = block.velocity.x;
 		target.vy = block.velocity.y;
 		return true;
+	}
+
+	/** Called by springs: the player gets control back, keeping the launch impulse. */
+	endHit(playerIndex: number) {
+		const p = this.players[playerIndex];
+		if (!p || !p.hit) return;
+		p.hit = false;
+		p.hitTimer = 0;
+		const block = this.getPlayerBlock(playerIndex);
+		if (block) block.stunned = false;
 	}
 
 	private getPlatformRects(): Array<{ x: number; y: number; w: number; h: number }> {
@@ -3224,6 +3269,9 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 				this.moveProjectile(banana, dt, platforms, true, false);
 				if (this.hazardIsSupported(banana, HAZARD_SIZE, platforms)) this.landBanana(banana.entityId);
 				if (banana.x > level.finishX) banana.x = level.spawnX;
+				// Thrown into the void: gone for good (it would otherwise fall forever
+				// and stay in every snapshot).
+				if (banana.y > level.deathY) { this.removeHazard(banana.entityId); continue; }
 			} else {
 				banana.vx = 0;
 				banana.vy = 0;
@@ -3238,6 +3286,7 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		// Bombs explode only after landing; side-wall contacts use the shared projectile bounce.
 		for (const bomb of this.getBombs()) {
 			this.moveProjectile(bomb, dt, platforms, true, false);
+			if (bomb.y > level.deathY) { this.removeHazard(bomb.entityId); continue; }
 			if (this.hazardIsSupported(bomb, HAZARD_SIZE, platforms)) this.explodeBomb(bomb);
 		}
 
@@ -3245,9 +3294,15 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		for (const shell of this.getShells()) {
 			// Blue shell: no terrain collision at all (no moveGroundHazard).
 			if (shell.itemKind === ITEM_BLUE_SHELL) {
-				const leaderIndex = this.findRaceLeader();
+				const leaderIndex = this.blueShellTarget();
 				const target = leaderIndex >= 0 ? this.players[leaderIndex] : undefined;
-				if (target && !target.finished) {
+				// Nobody left racing: the shell has nothing to hunt (it would otherwise fly
+				// forever and block every later blue shell).
+				if (!target) {
+					this.removeHazard(shell.entityId);
+					continue;
+				}
+				{
 					// Home in on the active race leader. Acceleration smooths changes;
 					// vertical speed is capped below, before moving the shell.
 					const desiredVy = (target.y - shell.y) * 2.2;
