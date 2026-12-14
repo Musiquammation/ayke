@@ -264,25 +264,28 @@ const LEVELS = (function(){
 				{ x: 45, y: 15, w: 2, h: 1, skin: 'box' },
 				{ x: 49, y: 6, w: 1, h: 8, skin: 'box' },
 				// Slow mud shortcut, then a spring straight up to the summit checkpoint.
-				{ x: 43, y: 9, w: 3 , h: 1, skin: 'mud', mud: 60 },
+				{ x: 43, y: 9, w: 3 , h: 1, skin: 'mud', mud: 110 },
 				{ x: 46, y: 10, w: 2, h: 1, skin: 'vertical-trampoline', trampoline: 1150 },
 				// Summit ledge, wide enough to land on and to take a run-up before the big pit.
 				{ x: 54, y: 7, w: 3, h: 31, skin: 'grass' },
 				{ x: 63, y: 16, w: 37, h: 22, skin: 'grass' }, // the pit after the summit is 6 tiles wide (was 8)
 				{ x: 72, y: 14, w: 2, h: 1, skin: 'box' },
 				{ x: 66, y: 0, w: 1, h: 14, skin: 'box' },
-				{ x: 78, y: 13, w: 1, h: 1, skin: 'box' },
+				{ x: 78, y: 13, w: 2, h: 1, skin: 'box' },
 				{ x: 82, y: 11, w: 3, h: 1, skin: 'box' },
 				{ x: 85, y: 9, w: 3, h: 1, skin: 'box' },
 				{ x: 94, y: 12, w: 2, h: 3, skin: 'box' },
-				{ x: 99, y: 10, w: 7, h: 1, skin: 'mud', mud: 80 },
+				{ x: 99, y: 10, w: 7, h: 1, skin: 'mud', mud: 140 },
 				{ x: 108, y: 13, w: 3, h: 1, skin: 'box'},
 				{ x: 114, y: 12, w: 6, h: 1, skin: 'box'},
 				{ x: 114, y: 11, w: 1, h: 1, skin: 'box'},
 				{ x: 119, y: 11, w: 1, h: 1, skin: 'box'},
-				{ x: 124, y: 12, w: 2, h: 1, skin: 'box'},
-				{ x: 131, y: 12, w: 2, h: 1, skin: 'box'},
+				{ x: 124, y: 12, w: 3, h: 1, skin: 'box'},
+				{ x: 131, y: 12, w: 3, h: 1, skin: 'box'},
 				{ x: 138, y: 12, w: 3, h: 1, skin: 'box'}, // last box before the drop: a little wider
+				// Safety road under the floating boxes: slow mud, but no fall into the void.
+				{ x: 100, y: 16, w: 43, h: 1, skin: 'mud', mud: 170 },
+				{ x: 100, y: 17, w: 43, h: 21, skin: 'grass' },
 				{ x: 143, y: 22, w: 25, h: 16, skin: 'grass'},
 			],
 			items: [
@@ -363,13 +366,13 @@ const LEVELS = (function(){
 				// Respawn on the summit ledge, not above the pit behind it.
 				{ x: 46, y: 5, w: 11, h: 2, spawn: { dx: 8.5, dy: 1.5 } },
 				{ x: 66, y: 14, w: 1, h: 2  },
-				{ x: 99, y: 2, w: 1, h: 8 },
+				{ x: 99, y: 2, w: 1, h: 14, spawn: { dx: 0.5, dy: 7.5 } },
 				// Respawn on the left end of the box: room for a run-up before the next gap.
-				{ x: 108, y: 9, w: 3, h: 4, spawn: { dx: 0.5, dy: 3.5 } },
+				{ x: 108, y: 9, w: 3, h: 7, spawn: { dx: 0.5, dy: 3.5 } },
 				// The floating boxes: a death no longer sends the player all the way back.
 				// Tall columns, so they cannot be jumped over.
-				{ x: 124, y: -2, w: 2, h: 14, spawn: { dx: 0.5, dy: 13.5 } },
-				{ x: 138, y: -2, w: 3, h: 14, spawn: { dx: 0.5, dy: 13.5 } },
+				{ x: 124, y: -2, w: 3, h: 18, spawn: { dx: 0.5, dy: 13.5 } },
+				{ x: 138, y: -2, w: 3, h: 18, spawn: { dx: 0.5, dy: 13.5 } },
 				{ x: 167.5, y: 3, w: 1, h: 19 },
 			],
 			subCheckpoints: [],
