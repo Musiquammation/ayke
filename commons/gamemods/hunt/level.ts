@@ -49,8 +49,14 @@ export interface LevelDef {
 
 const BORDER = 80;
 const BORDER_TOP = 260;
-const HALF_W = 1800;
-const HALF_H = 1200;
+const HALF_W = 2700;
+const HALF_H = 1800;
+// Inner edge of the borders, and center of the raised ledges that lean against them
+const INNER_X = HALF_W - BORDER;
+const INNER_Y = HALF_H - BORDER;
+const LEDGE_DEPTH = 170;
+const LEDGE_X = INNER_X - LEDGE_DEPTH / 2;
+const LEDGE_Y = INNER_Y - LEDGE_DEPTH / 2;
 
 /** Build an obstacle from its center and size. */
 function rect(kind: ObstacleKind, cx: number, cy: number, w: number, h: number, top: number, base = 0): ObstacleDef {
@@ -93,51 +99,64 @@ export const LEVEL: LevelDef = {
 		...mirrorX(sx => rect('crate', sx * 290, -60, 80, 80, 55)),
 		...mirrorY(sy => rect('crate', 60, sy * 290, 80, 80, 55)),
 
-		// Tall pillars around the center
-		...mirror4((sx, sy) => rect('pillar', sx * 700, sy * 500, 120, 120, 300)),
+		// Tall pillars around the center, and in the outer ring
+		...mirror4((sx, sy) => rect('pillar', sx * 1050, sy * 750, 120, 120, 300)),
+		...mirror4((sx, sy) => rect('pillar', sx * 1350, sy * 1250, 120, 120, 300)),
 
 		// Low covers (bullets fired from the ground hit them, you can jump on them)
-		...mirrorX(sx => rect('cover', sx * 1100, 0, 40, 320, 60)),
-		...mirrorY(sy => rect('cover', 0, sy * 800, 320, 40, 60)),
-		...mirror4((sx, sy) => rect('cover', sx * 1300, sy * 800, 220, 40, 60)),
-		...mirror4((sx, sy) => rect('cover', sx * 1410, sy * 690, 40, 180, 60)),
+		...mirrorX(sx => rect('cover', sx * 1650, 0, 40, 320, 60)),
+		...mirrorY(sy => rect('cover', 0, sy * 1200, 320, 40, 60)),
+		...mirror4((sx, sy) => rect('cover', sx * 1500, sy * 500, 220, 40, 60)),
+		...mirror4((sx, sy) => rect('cover', sx * 650, sy * 500, 40, 220, 60)),
+		// L-shaped covers in the corners
+		...mirror4((sx, sy) => rect('cover', sx * 1950, sy * 1200, 220, 40, 60)),
+		...mirror4((sx, sy) => rect('cover', sx * 2060, sy * 1090, 40, 180, 60)),
 
 		// Scattered crates
-		...mirror4((sx, sy) => rect('crate', sx * 450, sy * 900, 90, 90, 55)),
-		...mirror4((sx, sy) => rect('crate', sx * 1400, sy * 250, 90, 90, 55)),
+		...mirror4((sx, sy) => rect('crate', sx * 675, sy * 1350, 90, 90, 55)),
+		...mirror4((sx, sy) => rect('crate', sx * 2100, sy * 375, 90, 90, 55)),
+		...mirror4((sx, sy) => rect('crate', sx * 1000, sy * 250, 90, 90, 55)),
 
-		// Raised ledges along the top and bottom borders, with a crate step on each side
-		...mirrorY(sy => rect('platform', 0, sy * 1035, 600, 170, 100)),
-		...mirror4((sx, sy) => rect('crate', sx * 345, sy * 1060, 90, 90, 50)),
+		// Raised ledges along the four borders, with a crate step on each side
+		...mirrorY(sy => rect('platform', 0, sy * LEDGE_Y, 800, LEDGE_DEPTH, 100)),
+		...mirror4((sx, sy) => rect('crate', sx * 445, sy * (LEDGE_Y + 25), 90, 90, 50)),
+		...mirrorX(sx => rect('platform', sx * LEDGE_X, 0, LEDGE_DEPTH, 700, 100)),
+		...mirror4((sx, sy) => rect('crate', sx * (LEDGE_X + 25), sy * 395, 90, 90, 50)),
 	],
 
 	boxes: [
 		{ cx: 0, cy: 0, base: 110 }, // on top of the central platform
-		{ cx: 600, cy: 0, base: 0 },
-		{ cx: -600, cy: 0, base: 0 },
-		{ cx: 0, cy: 550, base: 0 },
-		{ cx: 0, cy: -550, base: 0 },
-		{ cx: 1000, cy: 700, base: 0 },
-		{ cx: -1000, cy: 700, base: 0 },
-		{ cx: 1000, cy: -700, base: 0 },
-		{ cx: -1000, cy: -700, base: 0 },
+		{ cx: 850, cy: 0, base: 0 },
+		{ cx: -850, cy: 0, base: 0 },
+		{ cx: 0, cy: 800, base: 0 },
+		{ cx: 0, cy: -800, base: 0 },
 		{ cx: 1500, cy: 1000, base: 0 },
 		{ cx: -1500, cy: 1000, base: 0 },
 		{ cx: 1500, cy: -1000, base: 0 },
 		{ cx: -1500, cy: -1000, base: 0 },
-		{ cx: 0, cy: 1035, base: 100 }, // on the ledges
-		{ cx: 0, cy: -1035, base: 100 },
+		{ cx: 2300, cy: 1500, base: 0 },
+		{ cx: -2300, cy: 1500, base: 0 },
+		{ cx: 2300, cy: -1500, base: 0 },
+		{ cx: -2300, cy: -1500, base: 0 },
+		{ cx: 1900, cy: 750, base: 0 },
+		{ cx: -1900, cy: 750, base: 0 },
+		{ cx: 1900, cy: -750, base: 0 },
+		{ cx: -1900, cy: -750, base: 0 },
+		{ cx: 0, cy: LEDGE_Y, base: 100 }, // on the ledges
+		{ cx: 0, cy: -LEDGE_Y, base: 100 },
+		{ cx: LEDGE_X, cy: 0, base: 100 },
+		{ cx: -LEDGE_X, cy: 0, base: 100 },
 	],
 
 	spawns: [
-		{ x: 1600, y: 600 },
-		{ x: -1600, y: -600 },
-		{ x: -1600, y: 600 },
-		{ x: 1600, y: -600 },
-		{ x: 800, y: 1000 },
-		{ x: -800, y: -1000 },
-		{ x: -800, y: 1000 },
-		{ x: 800, y: -1000 },
+		{ x: 2350, y: 900 },
+		{ x: -2350, y: -900 },
+		{ x: -2350, y: 900 },
+		{ x: 2350, y: -900 },
+		{ x: 1150, y: 1550 },
+		{ x: -1150, y: -1550 },
+		{ x: -1150, y: 1550 },
+		{ x: 1150, y: -1550 },
 	],
 };
 

@@ -34,7 +34,7 @@ export const LOCK_PLAYER = 1;
 export const LOCK_BOX = 2;
 
 // Life
-export const MAX_HP = 12000;
+export const MAX_HP = 19200;
 export const REGEN_DELAY = 2;          // no damage taken and no shot for this long -> regen
 export const REGEN_RATE = 0.6 * MAX_HP;  // hp per second while regenerating
 
@@ -181,7 +181,7 @@ export const SHELL_RADIUS = 26;
 export const SHELL_MAX_BOUNCES = 12;
 export const SHELL_LIFE = 13;              // seconds before a shell vanishes anyway
 export const SHELL_ARM_TIME = 0.25;        // the thrower and the other shells are ignored this long
-export const SHELL_DAMAGE = MAX_HP * 0.6;
+export const SHELL_DAMAGE = 7200;
 export const SHELL_KNOCKBACK_SPEED = 540;
 export const SHELL_KNOCKBACK_VZ = 820;
 export const SHELL_PREVIEW_LENGTH = 1400;  // distance covered by the preview of each shell
