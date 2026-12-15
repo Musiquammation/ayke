@@ -6,8 +6,8 @@ import { IKeyboardController, IMobileController, IMouseController } from "../uti
 import { decodeFullMessage } from "../util/decodeFullMessage";
 import { GameRandomGenerator } from "../util/GameRandomGenerator";
 import { ImageLoader, ImageLoaderFolder } from "../util/ImageLoader";
-import { platformEngine } from "../util/platformEngine";
 import * as gfx from "./rally/rallyGraphics";
+import { ensureRapier, isRapierReady, MoverSize, NO_TOUCH, platformPositionAt, RallyPhysics, Touching } from "./rally/rallyPhysics";
 
 const protocols = getProtocol('rally', 'multiplayer');
 
@@ -683,38 +683,60 @@ function distanceToCheckpointFace(
 
 /** Position and velocity of a platform at time t (velocity = derivative). */
 function samplePlatform(def: PlatformDef, t: number) {
-	const m = def.move;
-	if (!m) return { x: def.x, y: def.y, vx: 0, vy: 0 };
-	const w = (2 * Math.PI) / m.period;
-	const a = w * t + 2 * Math.PI * m.phase;
-	return {
-		x: def.x + m.ax * Math.sin(a),
-		y: def.y + m.ay * Math.sin(a),
-		vx: m.ax * w * Math.cos(a),
-		vy: m.ay * w * Math.cos(a),
-	};
+	return platformPositionAt(def, t);
 }
 
 /* -------------------------------------------------------------------------- */
-/* Engine typing                                                              */
+/* Physics helpers                                                            */
 /* -------------------------------------------------------------------------- */
 
-/** Engine-level storage; `skins` is only filled on the client (used by animators). */
-interface RallyStorage {
-	
+/**
+ * Collision box of a player: the sprite box, half a pixel shorter at the top,
+ * so a player still fits through the one-tile (64 px) tunnels of the levels
+ * (bodies keep a tiny gap to the platforms). Its bottom is the player's feet.
+ */
+const PLAYER_SIZE: MoverSize = { w: PLAYER_W, h: PLAYER_H - 0.5 };
+/** Center of the collision box relative to the player's center. */
+const PLAYER_BODY_DY = (PLAYER_H - PLAYER_SIZE.h) / 2;
+const HAZARD_BODY: MoverSize = { w: HAZARD_SIZE, h: HAZARD_SIZE };
+
+/** Move a horizontal speed toward a target speed (running acceleration / braking). */
+function approachSpeed(vx: number, target: number, dt: number): number {
+	if (vx === target) return vx;
+	const rate = vx * target < 0 ? RUN_HARD_DEC
+		: Math.abs(vx) > Math.abs(target) ? RUN_SOFT_DEC
+		: RUN_ACC;
+	const step = rate * dt;
+	return vx < target ? Math.min(target, vx + step) : Math.max(target, vx - step);
 }
 
-interface RallyEngineData extends platformEngine.EngineData {
-	Game: GMRally;
-	Storage: RallyStorage;
+/**
+ * Local (never saved) physical state of a player. Everything here is either
+ * recomputed every frame or derived from the shared state with a Rapier query,
+ * so a snapshot load only has to refresh `touch`.
+ */
+class PlayerBody {
+	/** Platforms touched at the end of the last step (Rapier probes). */
+	touch: Touching = NO_TOUCH;
+	/** Target running speed chosen by Player.control. */
+	dir = 0;
+
+	// Display-only flags consumed by the animator and the client effects
+	wallSliding = false;
+	wallJumping = false;
+	stunned = false;
+	/** True while the player's feet touch mud; jumping is disabled on mud. */
+	mudContact = false;
+	mudVmax = -1;
+
+	onFloor() { return this.touch.floor.length > 0; }
+	onLeft() { return this.touch.left.length > 0; }
+	onRight() { return this.touch.right.length > 0; }
 }
 
-type RallyEngine = platformEngine.IBlockEngine<RallyEngineData>;
-
 /* -------------------------------------------------------------------------- */
-/* Animator                                                                   */
+/* Animator (client only)                                                     */
 /* -------------------------------------------------------------------------- */
-
 
 enum RallyAnimatorState {
 	IDLE,
@@ -727,250 +749,90 @@ enum RallyAnimatorState {
 	WALL_HANG,
 	STUNNED = 4,
 }
-class RallyAnimator extends platformEngine.Animator {
-	static readonly ANIMATION_LINES = {
+
+type AnimatorTransition = { type: 'loop' } | { type: 'switch'; state: number };
+
+/** Sprite-sheet animation of a player: one row per state, 32x48 frames. */
+class RallyAnimator {
+	static readonly FRAME_W = 32;
+	static readonly FRAME_H = 48;
+	static readonly VISUAL_ZOOM = 1.3;
+	static readonly ANIMATION_LINES: Record<number, { delay: number; count: number }> = {
 		[RallyAnimatorState.IDLE]: { delay: 0.2, count: 6 },
 		[RallyAnimatorState.RUNNING]: { delay: 0.1, count: 8 },
 		[RallyAnimatorState.JUMPING]: { delay: 0.2, count: 4 },
 		[RallyAnimatorState.FALLING]: { delay: 0.2, count: 4 },
 		[RallyAnimatorState.WALL_SLIDE]: { delay: 0.2, count: 4 },
 		[RallyAnimatorState.WALL_JUMP]: { delay: 0.2, count: 5 },
-		// [RallyAnimatorState.STUNNED]: { delay: 0.2, count: 1 },
 	};
 
-	constructor(texture: string) {
-		super(32, 48, texture, null, RallyAnimator.ANIMATION_LINES, 100);
+	private state: number = RallyAnimatorState.IDLE;
+	private index = 0;
+	private tick = RallyAnimator.ANIMATION_LINES[RallyAnimatorState.IDLE].delay;
+	private facingLeft = false;
+
+	constructor(private readonly texture: string) {}
+
+	private updateFacing(vx: number) {
+		if (vx < 0) this.facingLeft = true;
+		else if (vx > 0) this.facingLeft = false;
 	}
 
-	/** Picks the animation state from the block's physical state. */
-	update(
-		block: platformEngine.Block<any, any>,
-		walker: platformEngine.Walker,
-		direction: platformEngine.Direction,
-		current: number
-	): platformEngine.StateReturn {
-		const b = block as PlayerBlock;
+	/** Picks the animation state from the player's physical state. */
+	private choose(p: Player, body: PlayerBody): AnimatorTransition {
 		const S = RallyAnimatorState;
-		const to = (s: number): platformEngine.StateReturn =>
+		const current = this.state;
+		const to = (s: number): AnimatorTransition =>
 			current === s ? { type: 'loop' } : { type: 'switch', state: s };
 
-		if (b.stunned) return to(S.STUNNED);
-		const grounded = walker.onFloor();
-		if (!grounded && b.wallJumping && b.velocity.y < 0) return to(S.WALL_JUMP);
-		const onWall =
-			(walker.onLeft() && direction.dir < 0) ||
-			(walker.onRight() && direction.dir > 0);
+		if (body.stunned) return to(S.STUNNED);
+		const grounded = body.onFloor();
+		if (!grounded && body.wallJumping && p.vy < 0) return to(S.WALL_JUMP);
+		const onWall = (body.onLeft() && body.dir < 0) || (body.onRight() && body.dir > 0);
 
-		// Follow the same wall-state transitions as the shared Bot animator.
-		if (onWall && !grounded) {
-			if (current === S.WALL_SLIDE) return { type: 'loop' };
-			return to(S.WALL_SLIDE);
-		}
-		if (current === S.WALL_SLIDE && b.velocity.y < 0) return to(S.WALL_JUMP);
-		if (current === S.WALL_JUMP && b.velocity.y < 0) return { type: 'loop' };
-		if (!grounded) {
-			if (b.velocity.y < -35) return to(S.JUMPING);
-			return to(S.FALLING);
-		}
-		return Math.abs(b.velocity.x) > 20 ? to(S.RUNNING) : to(S.IDLE);
+		if (onWall && !grounded) return to(S.WALL_SLIDE);
+		if (current === S.WALL_SLIDE && p.vy < 0) return to(S.WALL_JUMP);
+		if (current === S.WALL_JUMP && p.vy < 0) return { type: 'loop' };
+		if (!grounded) return p.vy < -35 ? to(S.JUMPING) : to(S.FALLING);
+		return Math.abs(p.vx) > 20 ? to(S.RUNNING) : to(S.IDLE);
 	}
 
-	getVisualZoom(): number {
-		return 1.3;
-	}
-}
-
-class Walker extends platformEngine.Walker {
-	
-}
-
-/* -------------------------------------------------------------------------- */
-/* Blocks                                                                     */
-/* -------------------------------------------------------------------------- */
-
-type EntityKind = 'item-box' | 'banana' | 'shell' | 'bomb' | 'explosion';
-
-/**
- * Non-solid game entity. The engine still runs detectCollision for these blocks,
- * even though applyCollision disables physical response. Authoritative contacts
- * are handled by GMRally; hazard subclasses own their replicated state.
- */
-class Entity extends platformEngine.Block<ClientData, RallyEngineData> {
-	active = true;
-
-	constructor(
-		readonly kind: EntityKind,
-		readonly entityId: number,
-		readonly sourceIndex: number,
-		readonly entitySize: number
-	) {
-		super();
-	}
-
-	getSize() {
-		const size = this.active ? this.entitySize : 0;
-		return { width: size, height: size };
-	}
-
-	applyCollision(
-		_id: number,
-		_clientData: ClientData | null,
-		_other: platformEngine.BlockEntry<RallyEngineData>
-	): boolean {
-		return false;
-	}
-
-	override detectCollision(
-		_id: platformEngine.BlockId,
-		other: platformEngine.BlockEntry<RallyEngineData>,
-		_entrySide: platformEngine.Side,
-		engine: platformEngine.IBlockEngine<RallyEngineData>,
-		_clientData: ClientData | null
-	): void {
-		if (!this.active) return;
-		if (this.kind === 'banana' && other.category === 'platform') {
-			engine.game.landBanana(this.entityId);
+	frame(p: Player, body: PlayerBody, dt: number) {
+		this.updateFacing(p.vx);
+		const next = this.choose(p, body);
+		if (next.type === 'switch') {
+			this.state = next.state;
+			this.index = 0;
+			this.tick = RallyAnimator.ANIMATION_LINES[next.state].delay;
 			return;
 		}
-		// Explosions are visual/effect entities and must not generate contacts.
-		if (this.kind === 'explosion' || !(other.block instanceof PlayerBlock)) return;
-		engine.game.handleEntityContact(this, other.block.index);
-	}
-}
-
-/**
- * Engine block of a player. It holds the live physical state (position, velocity);
- * Player copies it back every frame so everything can be saved.
- */
-class PlayerBlock extends platformEngine.Block<ClientData, RallyEngineData> {
-	readonly velocity = { x: 0, y: 0 };
-	readonly direction = { dir: 0, acc: RUN_ACC, softDec: RUN_SOFT_DEC, hardDec: RUN_HARD_DEC };
-	readonly walker = new Walker();
-	readonly effects = new platformEngine.VelocityEffectHandler();
-
-	// Display-only flags consumed by the shared animator
-	wallSliding = false;
-	wallJumping = false;
-	stunned = false;
-	/** True while the player's feet overlap mud; jumping is disabled on mud. */
-	mudContact = false;
-	mudVmax = -1;
-
-	constructor(readonly index: number) {
-		super();
+		const line = RallyAnimator.ANIMATION_LINES[this.state];
+		this.tick -= dt;
+		if (this.tick > 0) return;
+		this.tick += line.delay;
+		this.index = (this.index + 1) % line.count;
 	}
 
-	/** An inactive player (waiting to respawn) is off the map: zero size, no contacts. */
-	active = true;
+	draw(p: Player, ctx: CanvasRenderingContext2D, imageLoader: ImageLoaderFolder) {
+		const image = imageLoader.get(this.texture);
+		const zoom = RallyAnimator.VISUAL_ZOOM;
+		this.updateFacing(p.vx);
 
-	getSize() {
-		const on = this.active;
-		return { width: on ? PLAYER_W : 0, height: on ? PLAYER_H : 0 };
-	}
-	getWalker() { return this.walker; }
-	getDirection() { return this.direction; }
-	getVelocity() { return this.velocity; }
-	getVelocityEffects() { return this.effects; }
-
-	createAnimator() {
-		return new RallyAnimator('player');
-	}
-
-	/** Players never collide with each other: it is a race, not a brawl. */
-	applyCollision(
-		_id: number,
-		_clientData: ClientData | null,
-		other: platformEngine.BlockEntry<RallyEngineData>
-	): boolean {
-		return other.category !== 'player' && !(other.block instanceof Entity);
-	}
-
-	override detectCollision(
-		_id: platformEngine.BlockId,
-		_other: platformEngine.BlockEntry<RallyEngineData>,
-		_entrySide: platformEngine.Side,
-		_engine: platformEngine.IBlockEngine<RallyEngineData>,
-		_clientData: ClientData | null
-	): void {}
-
-	processBeforeEngine(_id: number, dt: number, engine: RallyEngine) {
-		const player = engine.game.players[this.index];
-		if (player.respawn <= 0) this.velocity.y += dt * GRAVITY;
-		engine.game.beforePlayerStep(this.index, this, dt);
-	}
-
-	processAfterEngine(_id: number, dt: number, engine: RallyEngine) {
-		engine.game.afterPlayerStep(this.index, this, dt);
-	}
-}
-
-/**
- * Static or moving platform. A moving platform follows a pure function of
- * levelTime, so its position never needs to be saved.
- */
-class PlatformBlock extends platformEngine.Block<ClientData, RallyEngineData> {
-	private forced: platformEngine.Velocity | null = null;
-	readonly trampoline: number;
-	readonly mud: number;
-
-	constructor(readonly def: PlatformDef) {
-		super();
-		this.x = def.x;
-		this.y = def.y;
-		this.trampoline = def.trampoline ?? -1;
-		this.mud = def.mud ?? -1;
-	}
-
-	// The engine calls this on contact, so launch impulses are applied immediately.
-	override detectCollision(
-		_id: platformEngine.BlockId,
-		other: platformEngine.BlockEntry<RallyEngineData>,
-		_entrySide: platformEngine.Side,
-		_engine: platformEngine.IBlockEngine<RallyEngineData>,
-		_clientData: ClientData | null
-	): void {
-		if (this.trampoline < 0) return;
-		const horizontal = this.def.skin === 'horizontal-trampoline';
-		if (other.block instanceof PlayerBlock) {
-			if (horizontal) other.block.velocity.x = Math.sign(other.block.velocity.x || other.block.direction.dir || 1) * this.trampoline;
-			else {
-				// The top face always launches; a side launches only a player running
-				// into it on the ground. An airborne player touching the side (e.g.
-				// wedged under a ceiling next to the spring) would otherwise be glued
-				// there, relaunched into the ceiling every frame.
-				const top = this.y - this.def.h / 2;
-				const fromTop = other.block.y + PLAYER_H / 2 <= top + TRAMPOLINE_TOP_TOLERANCE;
-				if (!fromTop && !other.block.walker.onFloor()) return;
-				other.block.velocity.y = -this.trampoline;
-			}
-			// A spring is a landing: it ends a hit, otherwise a stunned player
-			// (no control, no horizontal speed) would bounce on it forever.
-			_engine.game.endHit(other.block.index);
-		} else if (other.block instanceof Entity) {
-			const entity = other.block as Entity & { vx?: number; vy?: number };
-			if (typeof entity.vx === 'number' && typeof entity.vy === 'number') {
-				if (horizontal) entity.vx = Math.sign(entity.vx || 1) * this.trampoline;
-				else entity.vy = -this.trampoline;
-			}
-		}
-	}
-
-	getSize() { return { width: this.def.w, height: this.def.h }; }
-	getForcedVelocity() { return this.forced; }
-
-	/** Gives the engine the exact velocity so it can carry the players standing on it. */
-	processBeforeEngine(_id: number, _dt: number, engine: RallyEngine) {
-		if (!this.def.move) return;
-		const s = samplePlatform(this.def, engine.game.levelTime);
-		this.forced = { x: s.vx, y: s.vy };
-	}
-
-	/** Re-snaps the position onto the analytic trajectory to avoid any drift. */
-	processAfterEngine(_id: number, _dt: number, engine: RallyEngine) {
-		if (!this.def.move) return;
-		const s = samplePlatform(this.def, engine.game.levelTime);
-		this.x = s.x;
-		this.y = s.y;
+		ctx.save();
+		ctx.imageSmoothingEnabled = false;
+		ctx.translate(p.x, p.y);
+		if (this.facingLeft) ctx.scale(-1, 1);
+		// Zoom around the feet.
+		ctx.translate(0, PLAYER_H / 2);
+		ctx.scale(zoom, zoom);
+		ctx.translate(0, -PLAYER_H / 2);
+		ctx.drawImage(
+			image,
+			this.index * RallyAnimator.FRAME_W, this.state * RallyAnimator.FRAME_H,
+			RallyAnimator.FRAME_W, RallyAnimator.FRAME_H,
+			-PLAYER_W / 2, -PLAYER_H / 2, PLAYER_W, PLAYER_H,
+		);
+		ctx.restore();
 	}
 }
 
@@ -981,7 +843,7 @@ class PlatformBlock extends platformEngine.Block<ClientData, RallyEngineData> {
 class Player {
 	connected = true;
 
-	// Mirror of the authoritative physical state.
+	// Authoritative physical state (center position, velocity).
 	x = 0;
 	y = 0;
 	vx = 0;
@@ -1071,19 +933,20 @@ class Player {
 	}
 
 	/** All controls are ignored during a hit, including buffered inputs. */
-	control(block: PlayerBlock, dt: number) {
+	control(body: PlayerBody, dt: number) {
 		this.tickTimers(dt);
-		block.wallSliding = false;
-		block.wallJumping = this.wallBoost > 0;
-		// Off the map while waiting to respawn.
-		block.active = this.respawn <= 0;
-		block.stunned = this.hit;
+		body.wallSliding = false;
+		body.wallJumping = this.wallBoost > 0;
+		body.stunned = this.hit;
 
 		if (this.respawn > 0 || this.hit) {
-			block.direction.dir = 0;
+			body.dir = 0;
 			this.jumpBuffer = 0;
 			this.itemQueued = false;
-			if (this.respawn > 0) this.freeze(block);
+			if (this.respawn > 0) {
+				this.vx = 0;
+				this.vy = 0;
+			}
 			return;
 		}
 
@@ -1095,56 +958,48 @@ class Player {
 
 		// Mud disables both ground jumps and wall jumps. Clear the buffered input
 		// too, so a jump pressed while on mud cannot fire after leaving it.
-		if (block.mudContact) this.jumpBuffer = 0;
+		if (body.mudContact) this.jumpBuffer = 0;
 
-		const onFloor = block.walker.onFloor();
+		const onFloor = body.onFloor();
 		const pushingWall =
-			(this.facing > 0 && block.walker.onRight()) ||
-			(this.facing < 0 && block.walker.onLeft());
+			(this.facing > 0 && body.onRight()) ||
+			(this.facing < 0 && body.onLeft());
 
 		// Running into a wall on the floor turns around, unless a spring has just
 		// launched the player (moving up): it keeps running over the spring.
-		if (pushingWall && onFloor && block.velocity.y >= 0) {
+		if (pushingWall && onFloor && this.vy >= 0) {
 			this.facing = -this.facing;
 		} else if (pushingWall) {
-			this.slideOnWall(block, dt);
+			this.slideOnWall(body, dt);
 		} else if (onFloor && this.jumpBuffer > 0) {
-			block.velocity.y = -JUMP_VELOCITY;
+			this.vy = -JUMP_VELOCITY;
 			this.jumpBuffer = 0;
 		}
 
-		this.applyDirection(block);
+		this.applyDirection(body);
 	}
 
-	private freeze(block: PlayerBlock) {
-		block.velocity.x = 0;
-		block.velocity.y = 0;
-		block.direction.dir = 0;
-		this.jumpBuffer = 0;
-		this.itemQueued = false;
-	}
-
-	private slideOnWall(block: PlayerBlock, dt: number) {
-		block.wallSliding = true;
-		if (block.velocity.y > 0) {
-			block.velocity.y -= GRAVITY * (1 - WALL_GRAVITY_FACTOR) * dt;
-			block.velocity.y = Math.min(block.velocity.y, WALL_SLIDE_MAX_SPEED);
+	private slideOnWall(body: PlayerBody, dt: number) {
+		body.wallSliding = true;
+		if (this.vy > 0) {
+			this.vy -= GRAVITY * (1 - WALL_GRAVITY_FACTOR) * dt;
+			this.vy = Math.min(this.vy, WALL_SLIDE_MAX_SPEED);
 		}
 		if (this.jumpBuffer > 0) {
 			this.facing = -this.facing;
 			this.wallBoost = WALLJUMP_BOOST_TIME;
-			block.velocity.y = -WALLJUMP_Y;
+			this.vy = -WALLJUMP_Y;
 			this.jumpBuffer = 0;
-			block.wallSliding = false;
-			block.wallJumping = true;
+			body.wallSliding = false;
+			body.wallJumping = true;
 		}
 	}
 
-	private applyDirection(block: PlayerBlock) {
+	private applyDirection(body: PlayerBody) {
 		let speed = this.wallBoost > 0 ? WALLJUMP_VELOCITY : RUN_SPEED;
-		if (block.mudVmax >= 0 && this.boostTimer <= 0 && this.starTimer <= 0) speed = Math.min(speed, block.mudVmax);
+		if (body.mudVmax >= 0 && this.boostTimer <= 0 && this.starTimer <= 0) speed = Math.min(speed, body.mudVmax);
 		if (this.boostTimer > 0 || this.starTimer > 0) speed *= BOOST_MULT;
-		block.direction.dir = this.facing * speed;
+		body.dir = this.facing * speed;
 	}
 
 	save() {
@@ -1916,6 +1771,25 @@ function getSkinIconPath(id: string) {
 /* Game mode                                                                  */
 /* -------------------------------------------------------------------------- */
 
+type EntityKind = 'banana' | 'shell' | 'bomb' | 'explosion';
+
+/**
+ * Replicated hazard. Hazards have no Rapier body of their own: they are moved
+ * through RallyPhysics queries, and their contacts with players are simple
+ * rectangle overlaps (center coordinates).
+ */
+abstract class Entity {
+	x = 0;
+	y = 0;
+	active = true;
+
+	constructor(
+		readonly kind: EntityKind,
+		readonly entityId: number,
+		readonly entitySize: number
+	) {}
+}
+
 class Banana extends Entity {
 	vx = 0;
 	vy = 0;
@@ -1924,7 +1798,7 @@ class Banana extends Entity {
 	grounded = false;
 
 	constructor(entityId: number) {
-		super('banana', entityId, -1, HAZARD_SIZE);
+		super('banana', entityId, HAZARD_SIZE);
 	}
 
 	load(data: any): void {
@@ -1965,7 +1839,7 @@ abstract class Shell extends Entity {
 	abstract readonly itemKind: number;
 
 	constructor(entityId: number) {
-		super('shell', entityId, -1, HAZARD_SIZE);
+		super('shell', entityId, HAZARD_SIZE);
 	}
 
 	load(data: any): void {
@@ -2011,7 +1885,7 @@ class Bomb extends Entity {
 	owner = -1;
 
 	constructor(entityId: number) {
-		super('bomb', entityId, -1, HAZARD_SIZE);
+		super('bomb', entityId, HAZARD_SIZE);
 	}
 
 	load(data: any): void {
@@ -2035,7 +1909,7 @@ class Explosion extends Entity {
 	itemKind = ITEM_BOMB;
 
 	constructor(entityId: number, itemKind = ITEM_BOMB) {
-		super('explosion', entityId, -1, EXPLOSION_RADIUS * 2);
+		super('explosion', entityId, EXPLOSION_RADIUS * 2);
 		this.itemKind = itemKind;
 	}
 
@@ -2054,9 +1928,6 @@ class Explosion extends Entity {
 
 type Hazard = Banana | Shell | Bomb | Explosion;
 
-function isHazard(block: unknown): block is Hazard {
-	return block instanceof Banana || block instanceof Shell || block instanceof Bomb || block instanceof Explosion;
-}
 
 /**
  * Names of items. The HUD icon is `item-<name>` (items/ folder, no animation);
@@ -2223,16 +2094,21 @@ export class GMRally extends GameMode {
 	/** Replicated PRNG state for item rolls, so client prediction draws the same item as the server. */
 	itemSeed = 0;
 
-	// The world is local and deterministic. Only dynamic game state is replicated.
-	// Every peer runs the full simulation: multiplayer clients predict from the last
-	// server snapshot and are corrected by the next one.
-	private engine: RallyEngine | null = null;
-	private readonly storage: RallyStorage = { skins: [] };
+	// The level geometry is local and deterministic. Only dynamic game state is
+	// replicated. Every peer runs the full simulation: multiplayer clients predict
+	// from the last server snapshot and are corrected by the next one.
+	/** Rapier world of the current level (null while Rapier's WASM is loading). */
+	private physics: RallyPhysics | null = null;
+	private physicsLevel = -1;
+	/** Resolves once the physics world exists. */
+	readonly engineReady: Promise<void>;
 	private readonly isClient: boolean;
-	private worldBuilt = false;
-	private playerIds: number[] = [];
-	private worldIds: number[] = [];
-	private itemBoxEntityIds: platformEngine.BlockId[] = [];
+	/** Local physical state of each player (never saved). */
+	private readonly bodies: PlayerBody[];
+	/** Client-only sprite animators, one per player. */
+	private readonly animators: RallyAnimator[];
+	/** Live hazards, in creation order. */
+	private hazards: Hazard[] = [];
 	private enemyColorRuleRegistered = false;
 
 	private constructor(total: number, isClient: boolean, initialLevelIndex = 0) {
@@ -2242,15 +2118,41 @@ export class GMRally extends GameMode {
 		this.itemSeed = Math.floor(Math.random() * 0x100000000) >>> 0;
 		this.isClient = isClient;
 		this.players = Array.from({ length: total }, () => new Player());
+		this.bodies = this.players.map(() => new PlayerBody());
+		this.animators = isClient ? this.players.map(() => new RallyAnimator('player')) : [];
 
-		platformEngine.createPlatformerEngine<RallyEngineData>(
-			this.isClient,
-			this.storage,
-			this,
-			{ x: 0, y: GRAVITY }
-		).then(engine => {
-			this.engine = engine;
-			this.buildWorldOnce();
+		// Rapier's WASM may still be loading on the client: create the world as soon as possible.
+		if (isRapierReady()) {
+			this.ensurePhysics();
+			this.engineReady = Promise.resolve();
+		} else {
+			this.engineReady = ensureRapier().then(() => { this.ensurePhysics(); });
+		}
+	}
+
+	/** Build (or rebuild, after a level change) the Rapier world of the current level. */
+	private ensurePhysics(): RallyPhysics | null {
+		if (!isRapierReady()) return null;
+		if (this.physics && this.physicsLevel === this.levelIndex) return this.physics;
+		this.physics?.dispose();
+		const level = this.currentLevel();
+		this.physics = new RallyPhysics(level.platforms, level.items, BOX_SIZE, this.levelTime);
+		this.physicsLevel = this.levelIndex;
+		this.refreshBodies();
+		return this.physics;
+	}
+
+	/** Recompute the local contact state of every player from the shared state (after a load). */
+	private refreshBodies() {
+		const physics = this.physics;
+		if (!physics) return;
+		physics.setTime(this.levelTime);
+		this.players.forEach((p, i) => {
+			const body = this.bodies[i];
+			body.touch = p.respawn > 0 ? NO_TOUCH : physics.touching(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY);
+			body.stunned = p.hit;
+			body.dir = (p.hit || p.respawn > 0) ? 0 : p.facing * RUN_SPEED;
+			this.updateMud(i);
 		});
 	}
 
@@ -2268,6 +2170,7 @@ export class GMRally extends GameMode {
 		const initialLevelIndex = chosenVote >= 0 && chosenVote < LEVELS.length
 			? chosenVote
 			: Math.floor(Math.random() * LEVELS.length);
+		await ensureRapier();
 		const game = new GMRally(total, false, initialLevelIndex);
 
 		const level = game.currentLevel();
@@ -2276,7 +2179,7 @@ export class GMRally extends GameMode {
 			p.resetForLevel(start.x, start.y);
 		}
 		game.boxCooldowns = level.items.map(() => 0);
-		game.syncBlocksFromPlayers(); // handles the case where the engine finished loading first
+		game.refreshBodies();
 
 		const data = StartDataClient.encode({
 			selectedLevel: game.levelIndex + 1,
@@ -2312,7 +2215,7 @@ export class GMRally extends GameMode {
 		const start = firstCheckpointPosition(level);
 		game.players.forEach(p => p.resetForLevel(start.x, start.y));
 		game.boxCooldowns = level.items.map(() => 0);
-		game.syncBlocksFromPlayers();
+		game.refreshBodies();
 		return { game, data: clientData, html: clientData.html, skins: {} };
 	}
 
@@ -2361,55 +2264,8 @@ export class GMRally extends GameMode {
 
 	currentLevel(): LevelDef { return LEVELS[normalizeLevelIndex(this.levelIndex)]; }
 
-	/** Build the deterministic map and player bodies exactly once per game instance. */
-	private buildWorldOnce() {
-		const engine = this.engine;
-		if (!engine || this.worldBuilt) return;
-
-		for (const def of this.currentLevel().platforms) {
-			const block = new PlatformBlock(def);
-			const sampled = samplePlatform(def, this.levelTime);
-			block.x = sampled.x;
-			block.y = sampled.y;
-			this.worldIds.push(engine.addBlock(block, 'platform'));
-		}
-		for (const [i, p] of this.players.entries()) {
-			const block = new PlayerBlock(i);
-			block.x = p.x;
-			block.y = p.y;
-			block.velocity.x = p.vx;
-			block.velocity.y = p.vy;
-			this.playerIds.push(engine.addBlock(block, 'player'));
-		}
-		this.worldBuilt = true;
-		this.syncBlocksFromPlayers();
-		this.syncEntityBlocks();
-	}
-
-	/** Restore a snapshot into existing bodies; never remove/recreate the map. */
-	private syncBlocksFromPlayers() {
-		if (!this.engine || !this.worldBuilt) return;
-		for (const [i, p] of this.players.entries()) {
-			const block = this.engine.getBlock(this.playerIds[i]) as PlayerBlock | null;
-			if (!block) continue;
-			block.x = p.x;
-			block.y = p.y;
-			block.velocity.x = p.vx;
-			block.velocity.y = p.vy;
-			block.direction.dir = (p.hit || p.respawn > 0) ? 0 : p.facing * RUN_SPEED;
-			block.stunned = p.hit;
-			block.active = p.respawn <= 0;
-		}
-	}
-
-	private getPlayerBlock(index: number): PlayerBlock | null {
-		if (!this.engine || !this.worldBuilt) return null;
-		return this.engine.getBlock(this.playerIds[index]) as PlayerBlock | null;
-	}
-
-private getEntitiesOf<T extends Entity>(type: abstract new (...args: any[]) => T): T[] {
-		if (!this.engine) return [];
-		return [...this.engine.getBlocks()].map(entry => entry.block).filter((block): block is T => block instanceof type);
+	private getEntitiesOf<T extends Entity>(type: abstract new (...args: any[]) => T): T[] {
+		return this.hazards.filter((hazard): hazard is T & Hazard => hazard instanceof type);
 	}
 
 	private getBananas(): Banana[] { return this.getEntitiesOf(Banana); }
@@ -2429,9 +2285,9 @@ private getEntitiesOf<T extends Entity>(type: abstract new (...args: any[]) => T
 
 	/** Contact state of a player's body, for client-side effects only. */
 	getPlayerSurface(playerIdx: number): { grounded: boolean; mud: boolean; wallSliding: boolean } {
-		const block = this.engine?.getBlock(this.playerIds[playerIdx]) as PlayerBlock | null | undefined;
-		if (!block || !block.active) return { grounded: false, mud: false, wallSliding: false };
-		return { grounded: block.walker.onFloor(), mud: block.mudContact, wallSliding: block.wallSliding };
+		const body = this.bodies[playerIdx];
+		if (!body || this.players[playerIdx].respawn > 0) return { grounded: false, mud: false, wallSliding: false };
+		return { grounded: body.onFloor(), mud: body.mudContact, wallSliding: body.wallSliding };
 	}
 
 	/** Whole-race progress in [0, 1]: completed laps plus the position along the current lap. */
@@ -2447,45 +2303,150 @@ private getEntitiesOf<T extends Entity>(type: abstract new (...args: any[]) => T
 
 	/** Top of the highest platform under (x, y), or null. Used for contact shadows. */
 	private floorBelow(x: number, y: number, maxDistance: number): number | null {
-		if (!this.engine) return null;
-		let best: number | null = null;
-		for (const entry of this.engine.getBlocks()) {
-			if (!(entry.block instanceof PlatformBlock)) continue;
-			const b = entry.block;
-			const halfW = b.def.w / 2;
-			if (x < b.x - halfW || x > b.x + halfW) continue;
-			const top = b.y - b.def.h / 2;
-			if (top < y - 2 || top - y > maxDistance) continue;
-			if (best === null || top < best) best = top;
-		}
-		return best;
+		return this.physics?.groundBelow(x, y - 2, maxDistance + 2)?.top ?? null;
 	}
 
 	private getHazard(entityId: number): Hazard | null {
-		if (!this.engine) return null;
-		for (const entry of this.engine.getBlocks()) {
-			if (isHazard(entry.block) && entry.block.entityId === entityId) return entry.block;
-		}
-		return null;
+		return this.hazards.find(hazard => hazard.entityId === entityId) ?? null;
 	}
 
 	private addHazard(hazard: Hazard): void {
-		if (this.engine) this.engine.addBlock(hazard, 'entity');
+		this.hazards.push(hazard);
 	}
 
 	private removeHazard(entityId: number): void {
-		if (!this.engine) return;
-		for (const entry of this.engine.getBlocks()) {
-			if (isHazard(entry.block) && entry.block.entityId === entityId) {
-				this.engine.removeBlock(entry.id);
-				return;
+		const index = this.hazards.findIndex(hazard => hazard.entityId === entityId);
+		if (index >= 0) {
+			this.hazards[index].active = false;
+			this.hazards.splice(index, 1);
+		}
+	}
+
+	/* ---------------------------- Player physics ---------------------------- */
+
+	/** Mud under the feet of a player: no jumping on it, and a lower top speed unless boosted. */
+	private updateMud(idx: number) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
+		const platforms = this.currentLevel().platforms;
+		body.mudContact = false;
+		body.mudVmax = -1;
+		for (const index of body.touch.floor) {
+			const mud = platforms[index]?.mud ?? -1;
+			if (mud < 0) continue;
+			body.mudContact = true;
+			if (p.boostTimer <= 0 && p.starTimer <= 0) {
+				body.mudVmax = body.mudVmax < 0 ? mud : Math.min(body.mudVmax, mud);
 			}
 		}
 	}
 
-	/* ---------------------------- Player hooks ---------------------------- */
+	/**
+	 * Players standing on a moving platform ride it. Called before the platforms
+	 * move: the rider goes first (its carrier ignored), so it never sinks into it.
+	 */
+	private carryPlayers(physics: RallyPhysics, from: number, to: number) {
+		const platforms = this.currentLevel().platforms;
+		this.players.forEach((p, i) => {
+			if (p.respawn > 0) return;
+			const carrier = this.bodies[i].touch.floor.find(index => physics.isMoving(index));
+			if (carrier === undefined) return;
+			const a = samplePlatform(platforms[carrier], from);
+			const b = samplePlatform(platforms[carrier], to);
+			const moved = physics.move(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY, b.x - a.x, b.y - a.y, carrier);
+			p.x = moved.x;
+			p.y = moved.y - PLAYER_BODY_DY;
+		});
+	}
 
-	beforePlayerStep(idx: number, block: PlayerBlock, dt: number) {
+	/** One simulation step of a player: control, Rapier move, contacts, then race rules. */
+	private stepPlayer(physics: RallyPhysics, idx: number, dt: number) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
+
+		if (p.respawn <= 0) p.vy += dt * GRAVITY;
+		this.beforePlayerStep(idx, dt);
+
+		// Waiting to respawn: the player is off the map, parked on the respawn point.
+		// When the timer ends, the next frame simply puts it back on the map.
+		if (p.respawn > 0) {
+			p.vx = 0;
+			p.vy = 0;
+			body.touch = NO_TOUCH;
+			p.respawn = Math.max(0, p.respawn - dt);
+			return;
+		}
+
+		// A platform that moved into the player (or a teleport into the ground) pushes it out.
+		const free = physics.depenetrate(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY);
+		p.x = free.x;
+		p.y = free.y - PLAYER_BODY_DY;
+
+		p.vx = approachSpeed(p.vx, body.dir, dt);
+		const moved = physics.move(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY, p.vx * dt, p.vy * dt);
+		p.x = moved.x;
+		p.y = moved.y - PLAYER_BODY_DY;
+
+		// A blocked motion loses its speed; the other axis keeps its intent
+		// (Rapier already slid the actual motion along the surface).
+		const touch = physics.touching(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY);
+		body.touch = touch;
+		if (touch.floor.length > 0 && p.vy > 0) p.vy = 0;
+		if (touch.ceiling.length > 0 && p.vy < 0) p.vy = 0;
+		if (touch.left.length > 0 && p.vx < 0) p.vx = 0;
+		if (touch.right.length > 0 && p.vx > 0) p.vx = 0;
+
+		this.bounceOnSprings(idx);
+		for (const box of physics.boxesTouching(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY)) this.openItemBox(box, idx);
+		this.touchHazards(idx);
+		this.afterPlayerStep(idx);
+	}
+
+	/** Springs launch whoever touches their top face, or runs into their side on the ground. */
+	private bounceOnSprings(idx: number) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
+		const platforms = this.currentLevel().platforms;
+		const touch = body.touch;
+		const grounded = touch.floor.length > 0;
+		const feet = p.y + PLAYER_H / 2;
+		const touched = new Set([...touch.floor, ...touch.left, ...touch.right, ...touch.ceiling]);
+		for (const index of [...touched].sort((a, b) => a - b)) {
+			const def = platforms[index];
+			const strength = def.trampoline ?? -1;
+			if (strength < 0) continue;
+			if (def.skin === 'horizontal-trampoline') {
+				p.vx = Math.sign(p.vx || body.dir || 1) * strength;
+			} else {
+				// The top face always launches; a side launches only a player running
+				// into it on the ground. An airborne player touching the side (e.g.
+				// wedged under a ceiling next to the spring) would otherwise be glued
+				// there, relaunched into the ceiling every frame.
+				const top = this.physics!.platformRect(index).y - def.h / 2;
+				const fromTop = feet <= top + TRAMPOLINE_TOP_TOLERANCE;
+				if (!fromTop && !grounded) continue;
+				p.vy = -strength;
+			}
+			// A spring is a landing: it ends a hit, otherwise a stunned player
+			// (no control, no horizontal speed) would bounce on it forever.
+			this.endHit(idx);
+		}
+	}
+
+	/** Hazards touching a player (rectangle overlap). */
+	private touchHazards(idx: number) {
+		const p = this.players[idx];
+		const playerRect = { x: p.x, y: p.y, w: PLAYER_W, h: PLAYER_H };
+		for (const hazard of [...this.hazards]) {
+			if (!hazard.active || hazard instanceof Explosion) continue;
+			if (this.players[idx].respawn > 0) return;
+			const size = hazard.entitySize;
+			if (!overlapsCenter(playerRect, { x: hazard.x, y: hazard.y, w: size, h: size })) continue;
+			this.touchHazard(hazard, idx);
+		}
+	}
+
+	private beforePlayerStep(idx: number, dt: number) {
 		const p = this.players[idx];
 		if (p.pendingItem !== ITEM_NONE) {
 			p.itemRollTimer = Math.max(0, p.itemRollTimer - dt);
@@ -2498,87 +2459,51 @@ private getEntitiesOf<T extends Entity>(type: abstract new (...args: any[]) => T
 		if (p.itemQueued) {
 			p.itemQueued = false;
 			if (p.respawn <= 0 && !p.finished && !p.hit && p.itemRollTimer <= 0) {
-				this.useItem(idx, block);
+				this.useItem(idx);
 			}
 		}
 		// Detect mud contact independently from its speed penalty: boosts may cancel
 		// the slowdown, but must not re-enable jumping while the player is on mud.
-		block.mudContact = false;
-		block.mudVmax = -1;
-		if (this.engine) {
-			for (const entry of this.engine.getBlocks()) {
-				if (!(entry.block instanceof PlatformBlock) || entry.block.mud < 0) continue;
-				const size = entry.block.getSize();
-				const touchingMud = overlapsCenter(
-					{ x: block.x, y: block.y + PLAYER_H / 2, w: PLAYER_W, h: 2 },
-					{ x: entry.block.x, y: entry.block.y, w: size.width, h: size.height }
-				);
-				if (!touchingMud) continue;
-				block.mudContact = true;
-				if (p.boostTimer <= 0 && p.starTimer <= 0) {
-					block.mudVmax = block.mudVmax < 0 ? entry.block.mud : Math.min(block.mudVmax, entry.block.mud);
-				}
-			}
-		}
-		p.control(block, dt);
+		this.updateMud(idx);
+		p.control(this.bodies[idx], dt);
 	}
 
-afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
+	private afterPlayerStep(idx: number) {
 		const p = this.players[idx];
-
-		// Waiting to respawn: the player is off the map (inactive block), parked on the
-		// respawn point. When the timer ends, the next frame simply puts it back on the map.
-		if (p.respawn > 0) {
-			block.x = p.x;
-			block.y = p.y;
-			block.velocity.x = 0;
-			block.velocity.y = 0;
-			p.vx = 0;
-			p.vy = 0;
-			p.respawn = Math.max(0, p.respawn - dt);
-			return;
-		}
-
-		p.x = block.x;
-		p.y = block.y;
-		p.vx = block.velocity.x;
-		p.vy = block.velocity.y;
+		const body = this.bodies[idx];
 
 		// A hit ends on contact with the floor (landing discards all momentum),
 		// or after HIT_MAX_TIME when the player never lands cleanly.
 		if (p.hit && p.hitTimer <= 0) p.hit = false;
-		if (p.hit && block.walker.onFloor() && block.velocity.y >= 0) {
+		if (p.hit && body.onFloor() && p.vy >= 0) {
 			p.hit = false;
-			block.velocity.x = 0;
-			block.velocity.y = 0;
-			block.direction.dir = 0;
 			p.vx = 0;
 			p.vy = 0;
+			body.dir = 0;
 		}
+		body.stunned = p.hit;
 
 		const level = this.currentLevel();
-		if (p.y > level.deathY) { this.killPlayer(idx, p, block); return; }
+		if (p.y > level.deathY) { this.killPlayer(idx); return; }
 		// Finished players still respawn if they fall, but can no longer score another lap.
 		if (p.finished) return;
-		if (this.updateCheckpoint(p, level)) this.completeLap(p, block);
+		if (this.updateCheckpoint(p, level)) this.completeLap(idx);
 	}
 
 	/**
-	 * Falling in the void: the player is taken off the map (inactive) and parked on the
+	 * Falling in the void: the player is taken off the map and parked on the
 	 * respawn point; after RESPAWN_TIME seconds it is put back on the map right there.
 	 */
-	private killPlayer(_idx: number, p: Player, block: PlayerBlock) {
+	private killPlayer(idx: number) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
 		const level = this.currentLevel();
 		const checkpoint = p.subCheckpoint >= 0
 			? level.subCheckpoints[p.subCheckpoint]
 			: p.checkpoint >= 0 ? level.checkpoints[p.checkpoint] : undefined;
 		const point = checkpoint ? checkpointRespawnPosition(checkpoint) : { x: level.spawnX, y: level.spawnY };
-		block.x = point.x;
-		block.y = point.y;
-		block.velocity.x = 0;
-		block.velocity.y = 0;
-		block.direction.dir = 0;
-		block.active = false;
+		body.touch = NO_TOUCH;
+		body.dir = 0;
 		p.x = point.x;
 		p.y = point.y;
 		p.vx = 0;
@@ -2642,7 +2567,9 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 	}
 
 	/** Count a lap when the player enters the last checkpoint and return them to the first. */
-	private completeLap(p: Player, block: PlayerBlock) {
+	private completeLap(idx: number) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
 		const lapIndex = Math.min(p.lapsCompleted, LAP_COUNT - 1);
 		const rank = this.players.reduce(
 			(count, player) => count + (player.lapFinishCounts[lapIndex] >= 0 ? 1 : 0),
@@ -2655,13 +2582,14 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		this.finishCount++;
 
 		// A completed lap sends the player back to the first checkpoint.
-		// Checkpoint coordinates are top-left; player/block coordinates are centers.
+		// Checkpoint coordinates are top-left; player coordinates are centers.
 		const start = firstCheckpointPosition(this.currentLevel());
-		p.x = block.x = start.x;
-		p.y = block.y = start.y;
-		p.vx = block.velocity.x = 0;
-		p.vy = block.velocity.y = 0;
-		block.direction.dir = 0;
+		p.x = start.x;
+		p.y = start.y;
+		p.vx = 0;
+		p.vy = 0;
+		body.dir = 0;
+		body.touch = this.physics?.touching(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY) ?? NO_TOUCH;
 		p.facing = 1;
 		p.checkpoint = 0;
 		p.subCheckpoint = -1;
@@ -2673,34 +2601,31 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		}
 	}
 
+	/** A player overlaps an item box: it gets a random item, unless it already holds one. */
+	private openItemBox(boxIndex: number, playerIndex: number): void {
+		const player = this.players[playerIndex];
+		if (!player || player.finished || player.respawn > 0) return;
+		if (boxIndex < 0 || boxIndex >= this.boxCooldowns.length || this.boxCooldowns[boxIndex] > 0) return;
+		if (player.item !== ITEM_NONE || player.pendingItem !== ITEM_NONE || player.itemRollTimer > 0) return;
+		const leaderIndex = this.findRaceLeader();
+		const leaderLap = leaderIndex >= 0 ? this.players[leaderIndex].lapsCompleted : -1;
+		if (leaderIndex !== playerIndex && leaderLap >= this.blueShellPunishmentLap && !this.isBlueShellInPlay()) {
+			// Only the first non-leader to open an item box gets the shell for this leader lap.
+			this.blueShellPunishmentLap = leaderLap + 1;
+			player.pendingItem = ITEM_BLUE_SHELL;
+		} else {
+			player.pendingItem = this.rollItem(playerIndex);
+		}
+		player.itemRollTimer = ITEM_ROLL_TIME;
+		this.boxCooldowns[boxIndex] = BOX_RESPAWN;
+	}
 
-	/** Item-box collection is triggered by Entity.detectCollision inside the engine. */
-	handleEntityContact(entity: Entity, playerIndex: number): void {
-		if (!entity.active) return;
+	/** A hazard touches a player. */
+	private touchHazard(hazard: Hazard, playerIndex: number): void {
+		if (!hazard.active) return;
 		const player = this.players[playerIndex];
 		if (!player || player.finished || player.respawn > 0) return;
 
-		if (entity.kind === 'item-box') {
-			const boxIndex = entity.sourceIndex;
-			if (boxIndex < 0 || boxIndex >= this.boxCooldowns.length || this.boxCooldowns[boxIndex] > 0) return;
-			if (player.item !== ITEM_NONE || player.pendingItem !== ITEM_NONE || player.itemRollTimer > 0) return;
-			const leaderIndex = this.findRaceLeader();
-			const leaderLap = leaderIndex >= 0 ? this.players[leaderIndex].lapsCompleted : -1;
-			if (leaderIndex !== playerIndex && leaderLap >= this.blueShellPunishmentLap && !this.isBlueShellInPlay()) {
-				// Only the first non-leader to open an item box gets the shell for this leader lap.
-				this.blueShellPunishmentLap = leaderLap + 1;
-				player.pendingItem = ITEM_BLUE_SHELL;
-			} else {
-				player.pendingItem = this.rollItem(playerIndex);
-			}
-			player.itemRollTimer = ITEM_ROLL_TIME;
-			this.boxCooldowns[boxIndex] = BOX_RESPAWN;
-			entity.active = false;
-			return;
-		}
-		if (entity.kind === 'explosion') return;
-
-		const hazard = this.getHazard(entity.entityId);
 		if (hazard instanceof Banana) {
 			// A thrown banana cannot hit its thrower while still flying.
 			if (!hazard.grounded && playerIndex === hazard.owner) return;
@@ -2720,29 +2645,6 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 			this.hitPlayer(playerIndex);
 			this.removeHazard(hazard.entityId);
 		}
-	}
-
-	/** Keep query-only Entity blocks aligned with snapshot-backed state. */
-	private syncEntityBlocks() {
-		const engine = this.engine;
-		if (!engine || !this.worldBuilt) return;
-
-		const level = this.currentLevel();
-		for (const [i, def] of level.items.entries()) {
-			let id = this.itemBoxEntityIds[i];
-			let box = id === undefined ? null : engine.getBlock(id) as Entity | null;
-			if (!(box instanceof Entity)) {
-				box = new Entity('item-box', -(i + 1), i, BOX_SIZE);
-				id = engine.addBlock(box, 'entity');
-				this.itemBoxEntityIds[i] = id;
-			}
-			box.x = def.x;
-			box.y = def.y;
-			box.active = (this.boxCooldowns[i] ?? 0) <= 0;
-		}
-
-		// Hazard blocks are the source of truth; update existing blocks in place.
-		for (const hazard of [...this.getBananas(), ...this.getShells(), ...this.getBombs(), ...this.getExplosions()]) hazard.active = true;
 	}
 
 	/** True when a blue shell is held, being rolled, or already flying: only one may exist at a time. */
@@ -2839,7 +2741,16 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		return ((t ^ (t >>> 14)) >>> 0) / 0x100000000;
 	}
 
-	private useItem(idx: number, _block: PlayerBlock) {
+	/**
+	 * Where a projectile thrown `offset` pixels in front of a player appears:
+	 * swept from the player's center, so it never starts inside a wall.
+	 */
+	private spawnPoint(player: Player, offset: number): { x: number; y: number } {
+		const toX = player.x + offset;
+		return this.physics?.sweep(HAZARD_BODY, player.x, player.y, toX, player.y) ?? { x: toX, y: player.y };
+	}
+
+	private useItem(idx: number) {
 		const p = this.players[idx];
 		const held = p.item;
 		if (held === ITEM_NONE) return;
@@ -2847,8 +2758,9 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		switch (held) {
 			case ITEM_BANANA:
 				const banana = new Banana(this.nextEntityId++);
-				banana.x = p.x + p.facing * (PLAYER_W * 0.8);
-				banana.y = p.y;
+				const at = this.spawnPoint(p, p.facing * (PLAYER_W * 0.8));
+				banana.x = at.x;
+				banana.y = at.y;
 				banana.vx = p.vx + p.facing * BANANA_SPEED;
 				banana.vy = p.vy + BANANA_JUMP;
 				banana.owner = idx;
@@ -2878,8 +2790,9 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 /** Throw a bomb from in front of the player; it detonates on landing or on any player. */
 	private spawnBomb(player: Player, owner: number) {
 		const bomb = new Bomb(this.nextEntityId++);
-		bomb.x = player.x + player.facing * SPAWN_FRONT_OFFSET;
-		bomb.y = player.y;
+		const at = this.spawnPoint(player, player.facing * SPAWN_FRONT_OFFSET);
+		bomb.x = at.x;
+		bomb.y = at.y;
 		bomb.vx = player.vx + player.facing * BOMB_SPEED;
 		bomb.vy = player.vy + BOMB_JUMP;
 		bomb.owner = owner;
@@ -2892,8 +2805,12 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		const shell: Shell = kind === ITEM_RED_SHELL ? new RedShell(this.nextEntityId++)
 			: kind === ITEM_BLUE_SHELL ? new BlueShell(this.nextEntityId++)
 			: new GreenShell(this.nextEntityId++);
-		shell.x = player.x + direction * SPAWN_FRONT_OFFSET;
-		shell.y = player.y;
+		// The blue shell flies through the terrain: it can start anywhere.
+		const at = kind === ITEM_BLUE_SHELL
+			? { x: player.x + direction * SPAWN_FRONT_OFFSET, y: player.y }
+			: this.spawnPoint(player, direction * SPAWN_FRONT_OFFSET);
+		shell.x = at.x;
+		shell.y = at.y;
 		shell.vx = (kind === ITEM_BLUE_SHELL ? BLUE_SHELL_SPEED : SHELL_SPEED) * direction;
 		shell.vy = kind === ITEM_BLUE_SHELL ? player.vy - BLUE_SHELL_JUMP : 0;
 		shell.owner = owner;
@@ -2943,8 +2860,8 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		return this.getRaceRanking().find(i => !this.players[i].finished && this.players[i].connected) ?? -1;
 	}
 
-	/** Called by Entity.detectCollision when a banana touches a platform. */
-	landBanana(id: number) {
+	/** A thrown banana that reaches the ground stays there. */
+	private landBanana(id: number) {
 		const banana = this.getHazard(id);
 		if (!(banana instanceof Banana) || banana.grounded) return;
 		banana.grounded = true;
@@ -2981,83 +2898,68 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		const target = this.players[targetIndex];
 		// Star power grants temporary damage immunity.
 		if (!target || target.finished || target.hit || target.starTimer > 0) return false;
-		const block = this.getPlayerBlock(targetIndex);
-		if (!block) return false;
+		const body = this.bodies[targetIndex];
 		target.hit = true;
 		target.hitTimer = HIT_MAX_TIME;
 		target.jumpBuffer = 0;
 		target.itemQueued = false;
 		// The impulse is opposite the player's running direction.
-		block.velocity.x = -target.facing * HIT_KNOCKBACK;
-		block.velocity.y = -upwardImpulse;
-		block.direction.dir = 0;
-		block.stunned = true;
-		target.vx = block.velocity.x;
-		target.vy = block.velocity.y;
+		target.vx = -target.facing * HIT_KNOCKBACK;
+		target.vy = -upwardImpulse;
+		body.dir = 0;
+		body.stunned = true;
 		return true;
 	}
 
 	/** Called by springs: the player gets control back, keeping the launch impulse. */
-	endHit(playerIndex: number) {
+	private endHit(playerIndex: number) {
 		const p = this.players[playerIndex];
 		if (!p || !p.hit) return;
 		p.hit = false;
 		p.hitTimer = 0;
-		const block = this.getPlayerBlock(playerIndex);
-		if (block) block.stunned = false;
+		this.bodies[playerIndex].stunned = false;
 	}
 
-	private getPlatformRects(): Array<{ x: number; y: number; w: number; h: number }> {
-		if (!this.engine) return [];
-		const rects: Array<{ x: number; y: number; w: number; h: number }> = [];
-		for (const entry of this.engine.getBlocks()) {
-			if (entry.category !== 'platform') continue;
-			const size = entry.block.getSize();
-			rects.push({ x: entry.block.x, y: entry.block.y, w: size.width, h: size.height });
-		}
-		return rects;
+	/** Is a hazard resting on a platform? */
+	private hazardIsSupported(physics: RallyPhysics, hazard: { x: number; y: number }): boolean {
+		return physics.touching(HAZARD_BODY, hazard.x, hazard.y).floor.length > 0;
 	}
 
-	private hazardIsSupported(
-		hazard: { x: number; y: number },
-		size: number,
-		platforms: Array<{ x: number; y: number; w: number; h: number }>
-	): boolean {
-		const bottom = hazard.y + size / 2;
-		return platforms.some(platform =>
-			Math.abs(bottom - (platform.y - platform.h / 2)) <= 2.5 &&
-			Math.abs(hazard.x - platform.x) * 2 < platform.w + size * 0.82
-		);
-	}
-
-	/** Axis-separated platform collision for falling items and rolling shells. */
+	/**
+	 * Gravity, then a Rapier move through the platforms for falling items and
+	 * rolling shells. Walls stop, bounce or (red shells) make the hazard jump.
+	 */
 	private moveProjectile(
+		physics: RallyPhysics,
 		hazard: { x: number; y: number; vx: number; vy: number },
 		dt: number,
-		platforms: Array<{ x: number; y: number; w: number; h: number }>,
 		bounceAtWall: boolean,
 		canNeverReverse: boolean,
-		slideDownWalls = false
+		slideDownWalls = false,
+		springs = false
 	): { hitWall: boolean; hitCeiling: boolean } {
 		let hitWall = false;
 		let hitCeiling = false;
 		hazard.vy = Math.min(hazard.vy + GRAVITY * dt, 1250);
 
-		// Horizontal motion and side impacts.
-		hazard.x += hazard.vx * dt;
-		for (const platform of platforms) {
-			if (!overlapsCenter(
-				{ x: hazard.x, y: hazard.y, w: HAZARD_SIZE, h: HAZARD_SIZE }, platform
-			)) continue;
-			if (hazard.vx > 0) hazard.x = platform.x - platform.w / 2 - HAZARD_SIZE / 2;
-			else if (hazard.vx < 0) hazard.x = platform.x + platform.w / 2 + HAZARD_SIZE / 2;
+		const moved = physics.move(HAZARD_BODY, hazard.x, hazard.y, hazard.vx * dt, hazard.vy * dt);
+		hazard.x = moved.x;
+		hazard.y = moved.y;
+		const touch = physics.touching(HAZARD_BODY, hazard.x, hazard.y);
+
+		// Side impacts: only the wall the hazard is heading into matters.
+		const walls = hazard.vx > 0 ? touch.right : hazard.vx < 0 ? touch.left : [];
+		if (walls.length > 0) {
 			hitWall = true;
 			if (canNeverReverse && slideDownWalls) {
 				// Heading for something lower: let gravity slide it down the wall instead of climbing.
 			} else if (canNeverReverse) {
 				// The red shell keeps its launch heading and jumps high enough to
 				// clear the obstacle rather than reversing at a wall.
-				const obstacleTop = platform.y - platform.h / 2;
+				const obstacleTop = Math.min(...walls.map(index => {
+					const rect = physics.platformRect(index);
+					return rect.y - rect.h / 2;
+				}));
 				const requiredRise = Math.max(0, hazard.y - (obstacleTop - HAZARD_SIZE / 2) + 28);
 				const wallJump = Math.sqrt(2 * GRAVITY * requiredRise);
 				hazard.vy = Math.min(hazard.vy, -Math.max(SHELL_JUMP_VELOCITY, wallJump));
@@ -3068,39 +2970,30 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 			}
 		}
 
-		// Vertical motion and floor/ceiling impacts.
-		hazard.y += hazard.vy * dt;
-		for (const platform of platforms) {
-			if (!overlapsCenter(
-				{ x: hazard.x, y: hazard.y, w: HAZARD_SIZE, h: HAZARD_SIZE }, platform
-			)) continue;
-			if (hazard.vy >= 0) {
-				hazard.y = platform.y - platform.h / 2 - HAZARD_SIZE / 2;
-				hazard.vy = 0;
-			} else {
-				hazard.y = platform.y + platform.h / 2 + HAZARD_SIZE / 2;
-				hazard.vy = 80;
-				hitCeiling = true;
+		// Floor and ceiling impacts.
+		if (touch.floor.length > 0 && hazard.vy >= 0) hazard.vy = 0;
+		if (touch.ceiling.length > 0 && hazard.vy < 0) {
+			hazard.vy = 80;
+			hitCeiling = true;
+		}
+
+		if (springs) {
+			const platforms = this.currentLevel().platforms;
+			const touched = new Set([...touch.floor, ...touch.left, ...touch.right, ...touch.ceiling]);
+			for (const index of [...touched].sort((a, b) => a - b)) {
+				const def = platforms[index];
+				const strength = def.trampoline ?? -1;
+				if (strength < 0) continue;
+				if (def.skin === 'horizontal-trampoline') hazard.vx = Math.sign(hazard.vx || 1) * strength;
+				else hazard.vy = -strength;
 			}
 		}
 		return { hitWall, hitCeiling };
 	}
 
 	/** Top of the highest platform under (x, fromY - 4) within `depth` pixels, or null. */
-	private groundTopAt(
-		x: number,
-		fromY: number,
-		depth: number,
-		platforms: Array<{ x: number; y: number; w: number; h: number }>
-	): number | null {
-		let best: number | null = null;
-		for (const platform of platforms) {
-			if (Math.abs(x - platform.x) * 2 > platform.w) continue;
-			const top = platform.y - platform.h / 2;
-			if (top < fromY - 4 || top > fromY + depth) continue;
-			if (best === null || top < best) best = top;
-		}
-		return best;
+	private groundTopAt(physics: RallyPhysics, x: number, fromY: number, depth: number): number | null {
+		return physics.groundBelow(x, fromY - 4, depth + 4)?.top ?? null;
 	}
 
 	/** Distance the shell still has to travel to reach `player`, following the lap wrap when going right. */
@@ -3121,11 +3014,7 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 	 * and uses jumps to climb toward it, cross gaps and clear bananas.
 	 * Returns true when an airborne shell should slide down walls rather than climb them.
 	 */
-	private steerRedShell(
-		shell: Shell,
-		dt: number,
-		platforms: Array<{ x: number; y: number; w: number; h: number }>
-	): boolean {
+	private steerRedShell(physics: RallyPhysics, shell: Shell, dt: number): boolean {
 		let direction = shell.vx < 0 ? -1 : 1;
 		const isValid = (index: number) => {
 			const player = this.players[index];
@@ -3184,7 +3073,7 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		const targetFeet = target ? target.y + PLAYER_H / 2 : 0;
 		const targetIsAbove = hasTarget && targetFeet < bottom - GRID_SIZE / 2;
 		const targetIsBelow = hasTarget && targetFeet > bottom + GRID_SIZE;
-		if (!this.hazardIsSupported(shell, HAZARD_SIZE, platforms)) {
+		if (!this.hazardIsSupported(physics, shell)) {
 			// Airborne and close: bend the trajectory toward the target, so jumping over
 			// or dropping under the shell at the last moment no longer works reliably.
 			if (target && hasTarget && forwardDx < RED_SHELL_AIR_RANGE) {
@@ -3244,12 +3133,12 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 
 		// 3. Jump over a gap to a ledge at about the same height.
 		const probe = front + direction * lookahead;
-		if (this.groundTopAt(probe, bottom, GRID_SIZE * 3, platforms) !== null) return false;
+		if (this.groundTopAt(physics, probe, bottom, GRID_SIZE * 3) !== null) return false;
 		// Dropping is fine (and wanted) when the target is lower: no gap jump then.
 		if (targetIsBelow) return false;
 		const step = GRID_SIZE / 4;
 		for (let distance = lookahead + step; distance <= GRID_SIZE * 10; distance += step) {
-			const landing = this.groundTopAt(front + direction * distance, bottom - GRID_SIZE * 3, GRID_SIZE * 6, platforms);
+			const landing = this.groundTopAt(physics, front + direction * distance, bottom - GRID_SIZE * 3, GRID_SIZE * 6);
 			if (landing === null) continue;
 			// Ballistic jump that covers the gap and lands at the found height.
 			const flightTime = (distance + HAZARD_SIZE) / Math.max(1, nextSpeed);
@@ -3262,15 +3151,14 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 	}
 
 	/** Update authoritative hazards, projectile guidance, and explosion lifetimes. */
-	private updateHazards(dt: number) {
+	private updateHazards(physics: RallyPhysics, dt: number) {
 		const level = this.currentLevel();
-		const platforms = this.getPlatformRects();
 
 		for (const banana of this.getBananas()) {
 			banana.arming = Math.max(0, banana.arming - dt);
 			if (!banana.grounded) {
-				this.moveProjectile(banana, dt, platforms, true, false);
-				if (this.hazardIsSupported(banana, HAZARD_SIZE, platforms)) this.landBanana(banana.entityId);
+				this.moveProjectile(physics, banana, dt, true, false);
+				if (this.hazardIsSupported(physics, banana)) this.landBanana(banana.entityId);
 				if (banana.x > level.finishX) banana.x = level.spawnX;
 				// Thrown into the void: gone for good (it would otherwise fall forever
 				// and stay in every snapshot).
@@ -3288,9 +3176,10 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 
 		// Bombs explode only after landing; side-wall contacts use the shared projectile bounce.
 		for (const bomb of this.getBombs()) {
-			this.moveProjectile(bomb, dt, platforms, true, false);
+			if (!bomb.active) continue;
+			this.moveProjectile(physics, bomb, dt, true, false);
 			if (bomb.y > level.deathY) { this.removeHazard(bomb.entityId); continue; }
-			if (this.hazardIsSupported(bomb, HAZARD_SIZE, platforms)) this.explodeBomb(bomb);
+			if (this.hazardIsSupported(physics, bomb)) this.explodeBomb(bomb);
 		}
 
 		const liveShells: Shell[] = [];
@@ -3327,13 +3216,13 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 				shell.vy = Math.max(-BLUE_SHELL_VY_MAX, Math.min(BLUE_SHELL_VY_MAX, shell.vy));
 				shell.y += shell.vy * dt;
 			} else {
-				const slideDownWalls = shell.itemKind === ITEM_RED_SHELL && this.steerRedShell(shell, dt, platforms);
+				const slideDownWalls = shell.itemKind === ITEM_RED_SHELL && this.steerRedShell(physics, shell, dt);
 
-				const contact = this.moveProjectile(shell, dt, platforms, shell.itemKind === ITEM_GREEN_SHELL, shell.itemKind === ITEM_RED_SHELL, slideDownWalls);
+				const contact = this.moveProjectile(physics, shell, dt, shell.itemKind === ITEM_GREEN_SHELL, shell.itemKind === ITEM_RED_SHELL, slideDownWalls, true);
 				if (shell.itemKind === ITEM_RED_SHELL && contact.hitWall && contact.hitCeiling) {
 					// Wedged between a wall and a ceiling. On the ground it can neither climb
 					// nor turn back, so it breaks; in the air it drops to look for a way below.
-					if (this.hazardIsSupported(shell, HAZARD_SIZE, platforms)) {
+					if (this.hazardIsSupported(physics, shell)) {
 						this.removeHazard(shell.entityId);
 						continue;
 					}
@@ -3407,21 +3296,29 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 	/* ---------------------------- Main loop ---------------------------- */
 
 	override run(dt: number, produceFinish: boolean, _rng: GameRandomGenerator | null): FinishGame | null {
-		if (!this.engine) return null;
-		if (this.phase === PHASE_RACING) this.runRacing(dt);
+		const physics = this.ensurePhysics();
+		if (!physics) return null;
+		if (this.phase === PHASE_RACING) this.runRacing(physics, dt);
 
 		if (produceFinish && this.phase === PHASE_DONE) return this.produceFinish();
 		return null;
 	}
 
-	private runRacing(dt: number) {
+	private runRacing(physics: RallyPhysics, dt: number) {
+		const previousTime = this.levelTime;
 		this.levelTime += dt;
 		this.cloudStep = (this.cloudStep + dt) % gfx.CLOUD_CYCLE;
 		this.boxCooldowns = this.boxCooldowns.map(c => Math.max(0, c - dt));
-		this.syncEntityBlocks();
-		this.engine!.update(dt);
-		this.updateHazards(dt);
-		this.syncEntityBlocks();
+
+		// Riders follow their moving platform, then the platforms move.
+		this.carryPlayers(physics, previousTime, this.levelTime);
+		physics.setTime(this.levelTime);
+
+		for (let i = 0; i < this.players.length; i++) this.stepPlayer(physics, i, dt);
+		if (this.isClient) {
+			this.players.forEach((p, i) => this.animators[i].frame(p, this.bodies[i], dt));
+		}
+		this.updateHazards(physics, dt);
 
 		// `intermission` stores the absolute race-clock deadline after the first finish.
 		// Zero means nobody has finished yet; no countdown is displayed in the HUD.
@@ -3583,7 +3480,6 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		view: { left: number; right: number; top: number; bottom: number }
 	) {
 		const level = this.currentLevel();
-		const engine = this.engine;
 		const time = data.visualTime;
 
 		// Finish pole: it stands on the ground, its foot is the bottom of the last checkpoint.
@@ -3596,22 +3492,18 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 			}
 		}
 
-		const platforms: PlatformBlock[] = [];
-		if (engine) {
-			for (const entry of engine.getBlocks()) {
-				if (!(entry.block instanceof PlatformBlock)) continue;
-				const b = entry.block;
-				const { width, height } = b.getSize();
-				const left = b.x - width / 2;
-				const top = b.y - height / 2;
-				if (left > view.right || left + width < view.left || top > view.bottom || top + height < view.top) continue;
-				platforms.push(b);
-			}
+		// Moving platforms follow a pure function of the level time.
+		const platforms: { def: PlatformDef; x: number; y: number }[] = [];
+		for (const def of level.platforms) {
+			const at = samplePlatform(def, this.levelTime);
+			const left = at.x - def.w / 2;
+			const top = at.y - def.h / 2;
+			if (left > view.right || left + def.w < view.left || top > view.bottom || top + def.h < view.top) continue;
+			platforms.push({ def, x: at.x, y: at.y });
 		}
-		const rectOf = (b: PlatformBlock): gfx.Rect => {
-			const { width, height } = b.getSize();
-			return { left: b.x - width / 2, top: b.y - height / 2, width, height };
-		};
+		const rectOf = (b: { def: PlatformDef; x: number; y: number }): gfx.Rect => ({
+			left: b.x - b.def.w / 2, top: b.y - b.def.h / 2, width: b.def.w, height: b.def.h,
+		});
 
 		// Static ground (grass and mud) shares one shade map, so neighboring blocks blend.
 		const shadeMap = this.getGroundShadeMap();
@@ -3772,8 +3664,6 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 
 	/** Draw all player sprites with shadows, auras and name tags. */
 	private drawPlayers(ctx: CanvasRenderingContext2D, imageLoader: ImageLoaderFolder, localPlayerIdx: number, data: ClientData) {
-		const engine = this.engine;
-		if (!engine) return;
 		const time = data.visualTime;
 
 		// Register once: ImageLoader also applies this rule to textures loaded later.
@@ -3798,17 +3688,14 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 
 		for (const i of order) {
 			const p = this.players[i];
-			const id = this.playerIds[i];
 			if (p.respawn > 0) continue; // off the map while waiting to respawn
-			const block = engine.getBlock(id);
-			if (!block) continue;
-			const feetY = block.y + PLAYER_H / 2;
+			const feetY = p.y + PLAYER_H / 2;
 
-			const floor = this.floorBelow(block.x, feetY, 420);
-			if (floor !== null) gfx.drawGroundShadow(ctx, block.x, floor, floor - feetY, PLAYER_W * 1.3);
+			const floor = this.floorBelow(p.x, feetY, 420);
+			if (floor !== null) gfx.drawGroundShadow(ctx, p.x, floor, floor - feetY, PLAYER_W * 1.3);
 
-			if (p.starTimer > 0) gfx.drawStarAura(ctx, block.x, block.y, time);
-			else if (p.boostTimer > 0) gfx.drawBoostGlow(ctx, block.x, block.y, p.facing, time);
+			if (p.starTimer > 0) gfx.drawStarAura(ctx, p.x, p.y, time);
+			else if (p.boostTimer > 0) gfx.drawBoostGlow(ctx, p.x, p.y, p.facing, time);
 
 			// Star power applies a cycling rainbow hue to the entire player sprite.
 			ctx.save();
@@ -3817,17 +3704,13 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 			} else if (p.hit && Math.floor(time * 20) % 2 === 0) {
 				ctx.globalAlpha = 0.55;
 			}
-			engine.getAnimator(id)?.draw(
-				block,
-				ctx,
-				i === localPlayerIdx ? imageLoader : enemyImageLoader
-			);
+			this.animators[i]?.draw(p, ctx, i === localPlayerIdx ? imageLoader : enemyImageLoader);
 			ctx.restore();
 
 			const headY = feetY - PLAYER_H * 1.3;
-			if (p.hit) gfx.drawDizzyStars(ctx, block.x, headY, time);
+			if (p.hit) gfx.drawDizzyStars(ctx, p.x, headY, time);
 			const name = data.names[i] ?? `Player ${i + 1}`;
-			gfx.drawNameTag(ctx, block.x, headY - (p.hit ? 22 : 0), name, i === localPlayerIdx, time);
+			gfx.drawNameTag(ctx, p.x, headY - (p.hit ? 22 : 0), name, i === localPlayerIdx, time);
 		}
 	}
 
@@ -3861,20 +3744,8 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 
 	/* ---------------------------- Save / load ---------------------------- */
 
-	/** Copies the live block state into Player so the snapshot is complete. */
-	private syncPlayersFromBlocks() {
-		if (!this.engine || !this.worldBuilt) return;
-		for (const [i, p] of this.players.entries()) {
-			const block = this.engine.getBlock(this.playerIds[i]) as PlayerBlock | null;
-			if (!block) continue;
-			p.x = block.x; p.y = block.y;
-			p.vx = block.velocity.x; p.vy = block.velocity.y;
-		}
-	}
-
 	override save(): Uint8Array {
 		const { State } = protocols.get();
-		this.syncPlayersFromBlocks();
 		const object: Fields = {
 			players: this.players.map(p => p.save()),
 			levelIndex: this.levelIndex,
@@ -3910,53 +3781,38 @@ afterPlayerStep(idx: number, block: PlayerBlock, dt: number) {
 		this.finishCount = obj.finishCount ?? 0;
 		this.boxCooldowns = [...(obj.boxCooldowns ?? this.currentLevel().items.map(() => 0))];
 
-		// Reconcile entities by stable ID: reuse a block when its class matches, otherwise recreate it.
-		const existing = new Map<number, Hazard>();
-		if (this.engine) {
-			for (const entry of this.engine.getBlocks()) {
-				if (isHazard(entry.block)) existing.set(entry.block.entityId, entry.block);
-			}
-		}
-		const incoming = new Map<number, { create: () => Hazard; matches: (b: Hazard) => boolean; state: any }>();
+		// Hazards are plain objects: rebuild them from the snapshot (IDs are stable).
+		const hazards: Hazard[] = [];
 		for (const state of obj.bananas ?? []) {
-			incoming.set(state.id, { create: () => new Banana(state.id), matches: b => b instanceof Banana, state });
+			const banana = new Banana(state.id);
+			banana.load(state);
+			hazards.push(banana);
 		}
 		for (const state of obj.shells ?? []) {
-			const kind = state.red ? ITEM_RED_SHELL : state.blue ? ITEM_BLUE_SHELL : ITEM_GREEN_SHELL;
-			incoming.set(state.id, {
-				create: () => kind === ITEM_RED_SHELL ? new RedShell(state.id)
-					: kind === ITEM_BLUE_SHELL ? new BlueShell(state.id) : new GreenShell(state.id),
-				matches: b => b instanceof Shell && b.itemKind === kind,
-				state,
-			});
+			const shell = state.red ? new RedShell(state.id) : state.blue ? new BlueShell(state.id) : new GreenShell(state.id);
+			shell.load(state);
+			hazards.push(shell);
 		}
 		for (const state of obj.bombs ?? []) {
-			incoming.set(state.id, { create: () => new Bomb(state.id), matches: b => b instanceof Bomb, state });
+			const bomb = new Bomb(state.id);
+			bomb.load(state);
+			hazards.push(bomb);
 		}
 		for (const state of obj.explosions ?? []) {
-			incoming.set(state.id, { create: () => new Explosion(state.id, state.itemKind), matches: b => b instanceof Explosion, state });
+			const explosion = new Explosion(state.id, state.itemKind);
+			explosion.load(state);
+			hazards.push(explosion);
 		}
-
-		for (const id of existing.keys()) {
-			if (!incoming.has(id)) this.removeHazard(id);
-		}
-		for (const [id, entry] of incoming) {
-			let block = existing.get(id);
-			if (!block || !entry.matches(block)) {
-				if (block) this.removeHazard(id);
-				block = entry.create();
-				this.addHazard(block);
-			}
-			block.load(entry.state);
-		}
+		this.hazards = hazards;
 
 		this.nextEntityId = obj.nextEntityId ?? 1;
 		this.blueShellPunishmentLap = obj.blueShellPunishmentLap ?? 1;
 		this.itemSeed = (obj.itemSeed ?? this.itemSeed) >>> 0;
 
-		// Keep local block IDs and static platforms intact; restore bodies and boxes.
-		this.syncBlocksFromPlayers();
-		this.syncEntityBlocks();
+		// The Rapier world is not shared state: rebuild it if the level changed,
+		// then derive the local contact state from the loaded positions.
+		this.ensurePhysics();
+		this.refreshBodies();
 	}
 
 	/* ---------------------------- Results ---------------------------- */

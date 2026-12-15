@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/rallyLevelTest.ts [levelIndex|all] [--map] [--laps N] [--bots N]
  *
- * Runs the real game simulation (Rapier platform engine included) with the
+ * Runs the real game simulation (Rapier physics included) with the
  * shipped Rally bot on every player slot and reports, for each level, whether
  * the bots complete the race and how long each lap took. With --map, an ASCII
  * view of the level is printed first (# solid, ~ mud, C checkpoint, ? item box).
@@ -30,9 +30,7 @@ async function createGame(levelIndex: number, players: number): Promise<GMRally>
 	const data = StartData.encode({ choice: levelIndex }).finish();
 	const entries = Array.from({ length: players }, () => ({ data, pseudo: null }));
 	const { game } = await GMRally.createServ(entries, players, async () => false);
-	// The engine (Rapier WASM) is created asynchronously.
-	for (let i = 0; i < 200 && !(game as any).engine; i++) await new Promise(r => setTimeout(r, 10));
-	if (!(game as any).engine) throw new Error("engine not ready");
+	await game.engineReady;
 	return game;
 }
 
@@ -226,7 +224,6 @@ async function checkRespawns(levelIndex: number, beamWidth: number) {
 		game.load(initial);
 		p.checkpoint = i;
 		p.y = level.deathY + 200;
-		(game as any).syncBlocksFromPlayers();
 		for (let f = 0; f < 3; f++) game.run(DT, false, null);
 		if (!(p.respawn > 0)) { problems.push(`cp${i}: kill failed`); continue; }
 		while (p.respawn > 0) game.run(DT, false, null);
