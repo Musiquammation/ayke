@@ -7,6 +7,7 @@ const KEYS = [
 	'jump',
 	'lock',
 	'item',
+	'useItem',
 	'explode',
 	'0',
 	'1',
@@ -37,6 +38,7 @@ const COMBINAISONS: Record<string, Key> = {
 	ShiftRight: 'lock',
 	KeyI: 'item',
 	KeyE: 'explode',
+	KeyL: 'useItem',
 
 	Digit0: '0',
 	Digit1: '1',

@@ -944,6 +944,53 @@ export function drawDizzyStars(ctx: CanvasRenderingContext2D, x: number, headY: 
 	ctx.restore();
 }
 
+/** Mud bulging around the legs of a player sunk in it, with slow ripples. */
+export function drawMudRipple(ctx: CanvasRenderingContext2D, x: number, feetY: number, width: number, time: number) {
+	ctx.save();
+	// The ring of mud pushed up around the shins.
+	ctx.fillStyle = '#5b3a1f';
+	ctx.beginPath();
+	ctx.ellipse(x, feetY, width * 0.55, 7, 0, Math.PI, 0);
+	ctx.fill();
+	ctx.fillStyle = '#7a4f2e';
+	ctx.beginPath();
+	ctx.ellipse(x, feetY + 1, width * 0.42, 4.5, 0, Math.PI, 0);
+	ctx.fill();
+	// Ripples spreading out along the surface.
+	ctx.strokeStyle = '#a67a4e';
+	ctx.lineWidth = 2;
+	for (let k = 0; k < 2; k++) {
+		const t = ((time * 0.9 + k * 0.5) % 1);
+		ctx.globalAlpha = (1 - t) * 0.7;
+		ctx.beginPath();
+		ctx.ellipse(x, feetY, width * (0.5 + t * 0.6), 3 + t * 3, 0, Math.PI, 0);
+		ctx.stroke();
+	}
+	ctx.restore();
+}
+
+/** Sweat drops flying off the head of a player struggling through mud. */
+export function drawSweatDrops(ctx: CanvasRenderingContext2D, x: number, headY: number, facing: number, time: number) {
+	ctx.save();
+	for (let k = 0; k < 2; k++) {
+		const t = (time * 1.6 + k * 0.5) % 1;
+		const side = k === 0 ? -facing : facing;
+		const px = x + side * (14 + t * 16);
+		const py = headY + 16 - Math.sin(t * Math.PI) * 14 + t * 10;
+		ctx.globalAlpha = 1 - t * t;
+		ctx.fillStyle = '#bfe8ff';
+		ctx.strokeStyle = '#3d7fb0';
+		ctx.lineWidth = 1.5;
+		ctx.beginPath();
+		ctx.moveTo(px, py - 6);
+		ctx.quadraticCurveTo(px + 4, py, px, py + 3);
+		ctx.quadraticCurveTo(px - 4, py, px, py - 6);
+		ctx.fill();
+		ctx.stroke();
+	}
+	ctx.restore();
+}
+
 /** Name tag above an opponent, or a bobbing arrow above the local player. */
 export function drawNameTag(ctx: CanvasRenderingContext2D, x: number, headY: number, name: string, local: boolean, time: number) {
 	ctx.save();
@@ -1170,6 +1217,61 @@ export function drawPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w
 	ctx.beginPath();
 	ctx.roundRect(x + 1, y + 1, w - 2, h - 2, radius - 1);
 	ctx.stroke();
+	ctx.restore();
+}
+
+/** Keyboard hints centered at the bottom of the screen: "Jump with [SPACE]". */
+export function drawControlHints(
+	ctx: CanvasRenderingContext2D, width: number, height: number,
+	hints: { label: string; key: string; alpha: number }[], time: number,
+) {
+	if (hints.length === 0) return;
+	ctx.save();
+	ctx.textBaseline = 'middle';
+	ctx.textAlign = 'left';
+	const labelFont = "bold 34px 'Arial Black', Arial, sans-serif";
+	const keyFont = "bold 30px 'Arial Black', Arial, sans-serif";
+	const gap = 60;
+	const pad = 26;
+	const h = 78;
+	const layout = hints.map(hint => {
+		ctx.font = labelFont;
+		const labelW = ctx.measureText(hint.label).width;
+		ctx.font = keyFont;
+		const keyW = Math.max(54, ctx.measureText(hint.key).width + 32);
+		return { ...hint, labelW, keyW, w: pad + labelW + 18 + keyW + pad };
+	});
+	const total = layout.reduce((sum, l) => sum + l.w, 0) + gap * (layout.length - 1);
+	let x = (width - total) / 2;
+	const y = height - h - 40;
+	for (const [i, l] of layout.entries()) {
+		ctx.globalAlpha = l.alpha;
+		// Fading hints slide down a little while they disappear.
+		const dy = (1 - l.alpha) * 30 + Math.sin(time * 3 + i) * 3;
+		drawPanel(ctx, x, y + dy, l.w, h, 20);
+		ctx.globalAlpha = l.alpha;
+		ctx.font = labelFont;
+		ctx.fillStyle = '#ffffff';
+		ctx.fillText(l.label, x + pad, y + dy + h / 2 + 2);
+		// The key cap.
+		const kx = x + pad + l.labelW + 18;
+		const ky = y + dy + 13;
+		const kh = h - 26;
+		ctx.fillStyle = '#c9d6ea';
+		ctx.beginPath();
+		ctx.roundRect(kx, ky + 5, l.keyW, kh, 10);
+		ctx.fill();
+		ctx.fillStyle = '#ffffff';
+		ctx.beginPath();
+		ctx.roundRect(kx, ky, l.keyW, kh, 10);
+		ctx.fill();
+		ctx.font = keyFont;
+		ctx.fillStyle = '#16223e';
+		ctx.textAlign = 'center';
+		ctx.fillText(l.key, kx + l.keyW / 2, ky + kh / 2 + 2);
+		ctx.textAlign = 'left';
+		x += l.w + gap;
+	}
 	ctx.restore();
 }
 
