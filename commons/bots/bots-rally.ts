@@ -115,27 +115,48 @@ function asPlayer(game: GMRally, playerIdx: number): BotPlayerState | undefined 
     return game.players[playerIdx] as unknown as BotPlayerState | undefined;
 }
 
+function platformRect(platform: BotLevel["platforms"][number], time: number): Rect {
+    let x = platform.x;
+    let y = platform.y;
+    const move = platform.move;
+    if (move && Number.isFinite(move.period) && move.period > 0) {
+        const angle = (2 * Math.PI * time) / move.period + 2 * Math.PI * move.phase;
+        x += move.ax * Math.sin(angle);
+        y += move.ay * Math.sin(angle);
+    }
+    return {
+        skin: platform.skin,
+        mud: platform.mud ?? -1,
+        trampoline: platform.trampoline ?? -1,
+        left: x - platform.w / 2,
+        right: x + platform.w / 2,
+        top: y - platform.h / 2,
+        bottom: y + platform.h / 2,
+    };
+}
+
+function isMoving(platform: BotLevel["platforms"][number]): boolean {
+    const move = platform.move;
+    return !!move && Number.isFinite(move.period) && move.period > 0;
+}
+
+/** Static rectangles never change: computed once per level, moving ones per call. */
+const staticRects = new WeakMap<BotLevel, { rects: Rect[]; moving: number[] }>();
+
 /** Platform rectangles at a given level time (GMRally stores centers in world space). */
 function getRects(level: BotLevel, time: number): Rect[] {
-    return level.platforms.map(platform => {
-        let x = platform.x;
-        let y = platform.y;
-        const move = platform.move;
-        if (move && Number.isFinite(move.period) && move.period > 0) {
-            const angle = (2 * Math.PI * time) / move.period + 2 * Math.PI * move.phase;
-            x += move.ax * Math.sin(angle);
-            y += move.ay * Math.sin(angle);
-        }
-        return {
-            skin: platform.skin,
-            mud: platform.mud ?? -1,
-            trampoline: platform.trampoline ?? -1,
-            left: x - platform.w / 2,
-            right: x + platform.w / 2,
-            top: y - platform.h / 2,
-            bottom: y + platform.h / 2,
+    let cached = staticRects.get(level);
+    if (!cached) {
+        cached = {
+            rects: level.platforms.map(platform => platformRect(platform, 0)),
+            moving: level.platforms.flatMap((platform, i) => isMoving(platform) ? [i] : []),
         };
-    });
+        staticRects.set(level, cached);
+    }
+    if (cached.moving.length === 0) return cached.rects;
+    const rects = cached.rects.slice();
+    for (const i of cached.moving) rects[i] = platformRect(level.platforms[i], time);
+    return rects;
 }
 
 function horizontalOverlap(x: number, rect: Rect): boolean {
@@ -152,16 +173,24 @@ function overlapsAt(x: number, y: number, rect: Rect): boolean {
 function isGrounded(state: SimState, rects: Rect[]): boolean {
     const feetY = state.y + PLAYER_H / 2;
     if (state.vy < -30) return false;
-    return rects.some(rect => horizontalOverlap(state.x, rect) && Math.abs(feetY - rect.top) <= 5);
+    for (let i = 0; i < rects.length; i++) {
+        const rect = rects[i];
+        if (horizontalOverlap(state.x, rect) && Math.abs(feetY - rect.top) <= 5) return true;
+    }
+    return false;
 }
 
 function wallInFront(state: SimState, rects: Rect[]): boolean {
-    const direction = state.facing < 0 ? -1 : 1;
-    return rects.some(rect => {
-        if (!(state.y + PLAYER_H / 2 > rect.top + 0.5 && state.y - PLAYER_H / 2 < rect.bottom - 0.5)) return false;
-        const gap = direction > 0 ? rect.left - (state.x + PLAYER_W / 2) : (state.x - PLAYER_W / 2) - rect.right;
-        return Math.abs(gap) <= CONTACT_EPSILON;
-    });
+    const forward = state.facing >= 0;
+    const top = state.y - PLAYER_H / 2, bottom = state.y + PLAYER_H / 2;
+    const front = forward ? state.x + PLAYER_W / 2 : state.x - PLAYER_W / 2;
+    for (let i = 0; i < rects.length; i++) {
+        const rect = rects[i];
+        if (!(bottom > rect.top + 0.5 && top < rect.bottom - 0.5)) continue;
+        const gap = forward ? rect.left - front : front - rect.right;
+        if (Math.abs(gap) <= CONTACT_EPSILON) return true;
+    }
+    return false;
 }
 
 function approach(current: number, target: number, maxDelta: number): number {
@@ -177,9 +206,44 @@ function overlapsCheckpoint(state: SimState, cp: BotLevel["checkpoints"][number]
         Math.abs(state.y - (cp.y + h / 2)) * 2 < PLAYER_H + h;
 }
 
+/** Fastest horizontal speed a step can reach: wall-jump run speed, boosted. */
+const MAX_RUN_SPEED = Math.max(RUN_SPEED, WALL_JUMP_RUN_SPEED) * 1.6;
+
+/**
+ * The rectangles a step from x can touch, in their original order: every
+ * check below only involves rectangles horizontally within half a player
+ * width (plus the wall contact epsilon) of a position between x and the
+ * position after this step's horizontal move.
+ */
+function nearbyRects(x: number, vx: number, rects: Rect[]): Rect[] {
+    const reach = Math.max(Math.abs(vx), MAX_RUN_SPEED) * SIM_DT + PLAYER_W / 2 + CONTACT_EPSILON + 1;
+    const lo = x - reach, hi = x + reach;
+    const near: Rect[] = [];
+    for (let i = 0; i < rects.length; i++) {
+        const rect = rects[i];
+        if (rect.right > lo && rect.left < hi) near.push(rect);
+    }
+    return near;
+}
+
 /** Approximate one authoritative Rally physics step for look-ahead planning. */
-function simulateStep(source: SimState, pressJump: boolean, rects: Rect[], level: BotLevel, step: number): SimState {
-    const s: SimState = { ...source };
+function simulateStep(source: SimState, pressJump: boolean, allRects: Rect[], level: BotLevel, step: number): SimState {
+    const rects = nearbyRects(source.x, source.vx, allRects);
+    const s: SimState = {
+        x: source.x,
+        y: source.y,
+        vx: source.vx,
+        vy: source.vy,
+        facing: source.facing,
+        jumpBuffer: source.jumpBuffer,
+        jumpCooldown: source.jumpCooldown,
+        wallBoost: source.wallBoost,
+        boostTimer: source.boostTimer,
+        starTimer: source.starTimer,
+        checkpoint: source.checkpoint,
+        jumpsUsed: source.jumpsUsed,
+        firstJumpStep: source.firstJumpStep,
+    };
     const dt = SIM_DT;
 
     s.jumpCooldown = Math.max(0, s.jumpCooldown - dt);
@@ -198,7 +262,11 @@ function simulateStep(source: SimState, pressJump: boolean, rects: Rect[], level
 
     // Mud disables jumping and limits speed (unless boosted).
     const feet = s.y + PLAYER_H / 2;
-    const mud = rects.find(rect => rect.mud >= 0 && horizontalOverlap(s.x, rect) && feet >= rect.top - 1 && feet <= rect.bottom + 1);
+    let mud: Rect | undefined;
+    for (let i = 0; i < rects.length; i++) {
+        const rect = rects[i];
+        if (rect.mud >= 0 && horizontalOverlap(s.x, rect) && feet >= rect.top - 1 && feet <= rect.bottom + 1) { mud = rect; break; }
+    }
     if (mud) s.jumpBuffer = 0;
 
     // Rally applies gravity before its player-control hook.
@@ -236,7 +304,8 @@ function simulateStep(source: SimState, pressJump: boolean, rects: Rect[], level
     // Axis-separated collision, as the platform engine does.
     const oldX = s.x;
     let nextX = s.x + s.vx * dt;
-    for (const rect of rects) {
+    for (let i = 0; i < rects.length; i++) {
+        const rect = rects[i];
         if (!overlapsAt(nextX, s.y, rect)) continue;
         if (rect.trampoline >= 0 && rect.skin === "horizontal-trampoline") {
             s.vx = Math.sign(s.vx || s.facing) * -rect.trampoline;
@@ -252,7 +321,8 @@ function simulateStep(source: SimState, pressJump: boolean, rects: Rect[], level
 
     const oldY = s.y;
     let nextY = s.y + s.vy * dt;
-    for (const rect of rects) {
+    for (let i = 0; i < rects.length; i++) {
+        const rect = rects[i];
         if (!horizontalOverlap(s.x, rect)) continue;
         const oldBottom = oldY + PLAYER_H / 2;
         const nextBottom = nextY + PLAYER_H / 2;
@@ -289,18 +359,25 @@ function scoreState(state: SimState, initial: SimState, level: BotLevel, fields:
     return score;
 }
 
-function stateKey(state: SimState): string {
+function stateKey(state: SimState): number | string {
     // Coarse quantization prevents near-identical trajectories from filling the beam.
-    return [
-        Math.round(state.x / 32),
-        Math.round(state.y / 32),
-        Math.round(state.vy / 150),
-        state.facing,
-        state.wallBoost > 0 ? 1 : 0,
-        state.checkpoint,
-        // Keep trajectories whose first jump happens at different near-term times apart.
-        state.firstJumpStep < 0 || state.firstJumpStep > 8 ? -1 : state.firstJumpStep,
-    ].join(":");
+    const x = Math.round(state.x / 32);
+    const y = Math.round(state.y / 32);
+    const vy = Math.round(state.vy / 150);
+    const wall = state.wallBoost > 0 ? 1 : 0;
+    // Keep trajectories whose first jump happens at different near-term times apart.
+    const jump = state.firstJumpStep < 0 || state.firstJumpStep > 8 ? -1 : state.firstJumpStep;
+    // Packed into one exact integer (51 bits) when every field fits, which is
+    // always the case in practice; a string key otherwise (never equal to a number).
+    if (
+        x >= -32768 && x < 32768 && y >= -32768 && y < 32768 && vy >= -64 && vy < 64 &&
+        (state.facing === 1 || state.facing === -1) && state.checkpoint >= 0 && state.checkpoint < 64 &&
+        Number.isInteger(state.checkpoint)
+    ) {
+        return (((((x + 32768) * 65536 + (y + 32768)) * 128 + (vy + 64)) * 2 + (state.facing > 0 ? 1 : 0)) * 2 + wall) * 1024
+            + state.checkpoint * 16 + (jump + 1);
+    }
+    return [x, y, vy, state.facing, wall, state.checkpoint, jump].join(":");
 }
 
 /**
@@ -333,7 +410,7 @@ function planFirstJump(player: BotPlayerState, data: Data, now: number, level: B
     let bestReached: { state: SimState; step: number } | null = null;
     for (let step = 0; step < SEARCH_STEPS && beam.length; step++) {
         const rects = getRects(level, now + (step + 1) * SIM_DT);
-        const deduplicated = new Map<string, { state: SimState; score: number }>();
+        const deduplicated = new Map<number | string, { state: SimState; score: number }>();
         for (const state of beam) {
             const actions = state.jumpCooldown <= 0 ? [false, true] : [false];
             for (const action of actions) {
