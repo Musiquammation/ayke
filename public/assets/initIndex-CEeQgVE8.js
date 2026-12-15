@@ -13314,7 +13314,7 @@ function applyBindingsObject(el, obj, original) {
 	};
 }
 var datas = {};
-function data$1(name, callback) {
+function data(name, callback) {
 	datas[name] = callback;
 }
 function injectDataProviders(obj, context) {
@@ -13401,7 +13401,7 @@ var alpine_default = {
 	$data: scope,
 	watch,
 	walk,
-	data: data$1,
+	data,
 	bind: bind2
 };
 function makeMap(str) {
@@ -15186,8 +15186,6 @@ var module_default = alpine_default;
 //#region commons/GameMode.ts
 var AVG_DURATION_FACTOR = .3;
 var MAX_EXEC_TIME = 20;
-var data = [];
-setInterval(() => {}, 5e3);
 var GameMode = class GameMode {
 	avgDuration = 1;
 	static MAX_DT = .02;
@@ -15200,7 +15198,6 @@ var GameMode = class GameMode {
 		return true;
 	}
 	quickEmulate(duration, produceFinish = false, rng) {
-		data.push(`Call duration ${duration.toFixed(3)}`);
 		let execTimeLeft = MAX_EXEC_TIME;
 		let uniqueIteration = true;
 		while (duration > GameMode.MAX_DT) {
@@ -15211,7 +15208,6 @@ var GameMode = class GameMode {
 			if (f && produceFinish) return f;
 			duration -= dt;
 			const taken = performance.now() - begin;
-			data.push(`loop ${taken.toFixed(1)} avg=${this.avgDuration.toFixed(1)} dt=${(1e3 * dt).toFixed(1)} n=${(duration / Math.ceil(execTimeLeft / this.avgDuration)).toFixed(1)} left=${execTimeLeft}`);
 			this.avgDuration = this.avgDuration * .7 + taken * AVG_DURATION_FACTOR;
 			execTimeLeft -= taken;
 			if (execTimeLeft <= 0) break;
@@ -15221,7 +15217,6 @@ var GameMode = class GameMode {
 			const r = this.run(duration, produceFinish, rng);
 			const taken = performance.now() - begin;
 			this.avgDuration = this.avgDuration * .7 + taken * AVG_DURATION_FACTOR;
-			data.push(`took ${taken.toFixed(1)}`);
 			return r;
 		}
 		return this.run(duration, produceFinish, rng);
@@ -17125,7 +17120,7 @@ var TILE_SIZE = 150;
 var GRID_PADDING = 1.5;
 var GRID_W = Math.floor(WIDTH$11 / TILE_SIZE) - GRID_PADDING * 2;
 var GRID_H = Math.floor(HEIGHT$10 / TILE_SIZE) - GRID_PADDING * 2;
-var PLAYER_SIZE = 100;
+var PLAYER_SIZE$1 = 100;
 var PLAYER_ROUND = 20;
 var SPEED = 400;
 var ACCELERATION = 2e3;
@@ -17133,7 +17128,7 @@ var SOFT_DECELERATION = 1e3;
 var ROAR_COOLDOWN = 3;
 var ROAR_CAST_TIME = 1;
 var ROAR_RADIUS = 150;
-var ROAR_START_RADIUS = PLAYER_SIZE;
+var ROAR_START_RADIUS = PLAYER_SIZE$1;
 var PUSH_SPEED = 800;
 var ROAR_EXPANSION_SPEED = 400;
 var SPEED_REDUCOR = 800;
@@ -17490,7 +17485,7 @@ var GMRoarsOnGlass = class GMRoarsOnGlass extends GameMode {
 		return v;
 	}
 	handlePlayerCollisions() {
-		const halfW = PLAYER_SIZE / 2;
+		const halfW = PLAYER_SIZE$1 / 2;
 		const innerW = Math.max(0, 30);
 		const innerH = Math.max(0, 30);
 		for (let i = 0; i < this.players.length; i++) {
@@ -17606,8 +17601,8 @@ var GMRoarsOnGlass = class GMRoarsOnGlass extends GameMode {
 			for (let p of this.players) if (p.isAlive() && collisions.RotatedRoundedRectRect({
 				x: p.x,
 				y: p.y,
-				w: PLAYER_SIZE,
-				h: PLAYER_SIZE,
+				w: PLAYER_SIZE$1,
+				h: PLAYER_SIZE$1,
 				radius: PLAYER_ROUND,
 				a: p.getRotation()
 			}, tileRect)) {
@@ -17637,8 +17632,8 @@ var GMRoarsOnGlass = class GMRoarsOnGlass extends GameMode {
 				if (collisions.RotatedRoundedRectCircle({
 					x: e.x,
 					y: e.y,
-					w: PLAYER_SIZE,
-					h: PLAYER_SIZE,
+					w: PLAYER_SIZE$1,
+					h: PLAYER_SIZE$1,
 					radius: PLAYER_ROUND,
 					a: p.getRotation()
 				}, {
@@ -17678,8 +17673,8 @@ var GMRoarsOnGlass = class GMRoarsOnGlass extends GameMode {
 					if (collisions.RotatedRoundedRectRect({
 						x: p.x,
 						y: p.y,
-						w: PLAYER_SIZE,
-						h: PLAYER_SIZE,
+						w: PLAYER_SIZE$1,
+						h: PLAYER_SIZE$1,
 						radius: PLAYER_ROUND,
 						a: p.getRotation()
 					}, tileRect)) {
@@ -17849,13 +17844,13 @@ var GMRoarsOnGlass = class GMRoarsOnGlass extends GameMode {
 			ctx.translate(p.x, p.y);
 			ctx.rotate(p.getRotation());
 			ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
-			this.drawRoundedRect(ctx, 8, 8, PLAYER_SIZE, PLAYER_ROUND);
+			this.drawRoundedRect(ctx, 8, 8, PLAYER_SIZE$1, PLAYER_ROUND);
 			ctx.fill();
-			ctx.drawImage(p.team === "red" ? redPlayer : bluePlayer, -50, -50, PLAYER_SIZE, PLAYER_SIZE);
+			ctx.drawImage(p.team === "red" ? redPlayer : bluePlayer, -50, -50, PLAYER_SIZE$1, PLAYER_SIZE$1);
 			if (isLocalPlayer) {
 				ctx.strokeStyle = "#ffffff";
 				ctx.lineWidth = 14;
-				this.drawRoundedRect(ctx, 0, 0, PLAYER_SIZE, PLAYER_ROUND);
+				this.drawRoundedRect(ctx, 0, 0, PLAYER_SIZE$1, PLAYER_ROUND);
 				ctx.stroke();
 			}
 			if (p.roarTimer > 0) {
@@ -17878,7 +17873,7 @@ var GMRoarsOnGlass = class GMRoarsOnGlass extends GameMode {
 			ctx.fillStyle = "white";
 			ctx.strokeStyle = "#333";
 			ctx.lineWidth = 8;
-			const labelY = p.y - PLAYER_SIZE / 2 - 12;
+			const labelY = p.y - PLAYER_SIZE$1 / 2 - 12;
 			ctx.strokeText("You", p.x, labelY);
 			ctx.fillText("You", p.x, labelY);
 			ctx.restore();
@@ -38839,6 +38834,8 @@ var THEMES = [{
 	abyss: "#1b1030",
 	vignette: "rgba(30, 10, 40, 0.45)"
 }];
+/** Number of sky / ground themes (the level index picks one). */
+var THEME_COUNT = THEMES.length;
 var LAYER_W = 2400;
 /** cloudStep wraps at this value (seconds); large enough that the wrap is never noticed. */
 var CLOUD_CYCLE = 1e4;
@@ -39607,6 +39604,48 @@ function drawDizzyStars(ctx, x, headY, time) {
 	}
 	ctx.restore();
 }
+/** Mud bulging around the legs of a player sunk in it, with slow ripples. */
+function drawMudRipple(ctx, x, feetY, width, time) {
+	ctx.save();
+	ctx.fillStyle = "#5b3a1f";
+	ctx.beginPath();
+	ctx.ellipse(x, feetY, width * .55, 7, 0, Math.PI, 0);
+	ctx.fill();
+	ctx.fillStyle = "#7a4f2e";
+	ctx.beginPath();
+	ctx.ellipse(x, feetY + 1, width * .42, 4.5, 0, Math.PI, 0);
+	ctx.fill();
+	ctx.strokeStyle = "#a67a4e";
+	ctx.lineWidth = 2;
+	for (let k = 0; k < 2; k++) {
+		const t = (time * .9 + k * .5) % 1;
+		ctx.globalAlpha = (1 - t) * .7;
+		ctx.beginPath();
+		ctx.ellipse(x, feetY, width * (.5 + t * .6), 3 + t * 3, 0, Math.PI, 0);
+		ctx.stroke();
+	}
+	ctx.restore();
+}
+/** Sweat drops flying off the head of a player struggling through mud. */
+function drawSweatDrops(ctx, x, headY, facing, time) {
+	ctx.save();
+	for (let k = 0; k < 2; k++) {
+		const t = (time * 1.6 + k * .5) % 1;
+		const px = x + (k === 0 ? -facing : facing) * (14 + t * 16);
+		const py = headY + 16 - Math.sin(t * Math.PI) * 14 + t * 10;
+		ctx.globalAlpha = 1 - t * t;
+		ctx.fillStyle = "#bfe8ff";
+		ctx.strokeStyle = "#3d7fb0";
+		ctx.lineWidth = 1.5;
+		ctx.beginPath();
+		ctx.moveTo(px, py - 6);
+		ctx.quadraticCurveTo(px + 4, py, px, py + 3);
+		ctx.quadraticCurveTo(px - 4, py, px, py - 6);
+		ctx.fill();
+		ctx.stroke();
+	}
+	ctx.restore();
+}
 /** Name tag above an opponent, or a bobbing arrow above the local player. */
 function drawNameTag(ctx, x, headY, name, local, time) {
 	ctx.save();
@@ -39830,6 +39869,59 @@ function drawPanel(ctx, x, y, w, h, radius = 18) {
 	ctx.stroke();
 	ctx.restore();
 }
+/** Keyboard hints centered at the bottom of the screen: "Jump with [SPACE]". */
+function drawControlHints(ctx, width, height, hints, time) {
+	if (hints.length === 0) return;
+	ctx.save();
+	ctx.textBaseline = "middle";
+	ctx.textAlign = "left";
+	const labelFont = "bold 34px 'Arial Black', Arial, sans-serif";
+	const keyFont = "bold 30px 'Arial Black', Arial, sans-serif";
+	const gap = 60;
+	const pad = 26;
+	const h = 78;
+	const layout = hints.map((hint) => {
+		ctx.font = labelFont;
+		const labelW = ctx.measureText(hint.label).width;
+		ctx.font = keyFont;
+		const keyW = Math.max(54, ctx.measureText(hint.key).width + 32);
+		return {
+			...hint,
+			labelW,
+			keyW,
+			w: pad + labelW + 18 + keyW + pad
+		};
+	});
+	let x = (width - (layout.reduce((sum, l) => sum + l.w, 0) + gap * (layout.length - 1))) / 2;
+	const y = height - h - 40;
+	for (const [i, l] of layout.entries()) {
+		ctx.globalAlpha = l.alpha;
+		const dy = (1 - l.alpha) * 30 + Math.sin(time * 3 + i) * 3;
+		drawPanel(ctx, x, y + dy, l.w, h, 20);
+		ctx.globalAlpha = l.alpha;
+		ctx.font = labelFont;
+		ctx.fillStyle = "#ffffff";
+		ctx.fillText(l.label, x + pad, y + dy + h / 2 + 2);
+		const kx = x + pad + l.labelW + 18;
+		const ky = y + dy + 13;
+		const kh = 52;
+		ctx.fillStyle = "#c9d6ea";
+		ctx.beginPath();
+		ctx.roundRect(kx, ky + 5, l.keyW, kh, 10);
+		ctx.fill();
+		ctx.fillStyle = "#ffffff";
+		ctx.beginPath();
+		ctx.roundRect(kx, ky, l.keyW, kh, 10);
+		ctx.fill();
+		ctx.font = keyFont;
+		ctx.fillStyle = "#16223e";
+		ctx.textAlign = "center";
+		ctx.fillText(l.key, kx + l.keyW / 2, ky + kh / 2 + 2);
+		ctx.textAlign = "left";
+		x += l.w + gap;
+	}
+	ctx.restore();
+}
 /** Lap counter and race timer (top-left). */
 function drawLapPanel(ctx, lap, lapCount, finished, raceTime, pulse) {
 	drawPanel(ctx, 24, 22, 300, 140);
@@ -40007,6 +40099,356 @@ function drawSpeedLines(ctx, width, height, strength, facing, time) {
 	ctx.restore();
 }
 //#endregion
+//#region commons/gamemods/rally/rallyPhysics.ts
+var rapierReady$2 = null;
+var rapierLoaded$2 = false;
+/** Load Rapier's WASM module once. */
+function ensureRapier$2() {
+	if (!rapierReady$2) rapierReady$2 = BC$1.init().then(() => {
+		rapierLoaded$2 = true;
+	});
+	return rapierReady$2;
+}
+/** True once Rapier can be used synchronously. */
+function isRapierReady$2() {
+	return rapierLoaded$2;
+}
+/** Rapier interaction groups: 16 bits of membership, 16 bits of filter. */
+function groups$2(membership, filter) {
+	return membership << 16 | filter;
+}
+var GROUP_LEVEL = 1;
+var GROUP_MOVER = 2;
+var GROUP_BOX = 4;
+/** Gap kept between a moving box and the obstacles. */
+var OFFSET = .2;
+/** A surface closer than this to a mover counts as touched. */
+var PROBE = 2;
+/** Probes are slightly narrower than the mover, so a wall is never seen as a floor (and so on). */
+var PROBE_INSET = 1;
+var DEPENETRATION_PASSES = 4;
+/** Obstacles grazed by a sweep (normal not facing the motion) are skipped this many times at most. */
+var SWEEP_RETRIES = 4;
+var NO_TOUCH = Object.freeze({
+	floor: [],
+	ceiling: [],
+	left: [],
+	right: []
+});
+/** Position of a platform at time t (sinusoidal motion, or fixed). */
+function platformPositionAt(def, t) {
+	const m = def.move;
+	if (!m) return {
+		x: def.x,
+		y: def.y,
+		vx: 0,
+		vy: 0
+	};
+	const w = 2 * Math.PI / m.period;
+	const a = w * t + 2 * Math.PI * m.phase;
+	return {
+		x: def.x + m.ax * Math.sin(a),
+		y: def.y + m.ay * Math.sin(a),
+		vx: m.ax * w * Math.cos(a),
+		vy: m.ay * w * Math.cos(a)
+	};
+}
+var RallyPhysics = class {
+	platforms;
+	world;
+	platformColliders = [];
+	/** Collider handle -> platform index. */
+	platformOf = /* @__PURE__ */ new Map();
+	/** Collider handle -> item box index. */
+	boxOf = /* @__PURE__ */ new Map();
+	/** Current center of every platform (moving ones follow setTime). */
+	positions;
+	movers = /* @__PURE__ */ new Map();
+	hasMovingPlatforms;
+	time = 0;
+	levelFilter = groups$2(GROUP_MOVER, GROUP_LEVEL);
+	boxFilter = groups$2(GROUP_MOVER, GROUP_BOX);
+	queryFlags = BC$1.QueryFilterFlags.EXCLUDE_SENSORS;
+	/** `ensureRapier()` must have been awaited before. */
+	constructor(platforms, boxes, boxSize, time) {
+		this.platforms = platforms;
+		this.world = new BC$1.World({
+			x: 0,
+			y: 0
+		});
+		this.positions = platforms.map((p) => ({
+			x: p.x,
+			y: p.y
+		}));
+		this.hasMovingPlatforms = platforms.some((p) => !!p.move);
+		platforms.forEach((p, i) => {
+			const collider = this.world.createCollider(BC$1.ColliderDesc.cuboid(p.w / 2, p.h / 2).setTranslation(p.x, p.y).setFriction(0).setRestitution(0).setCollisionGroups(groups$2(GROUP_LEVEL, 65535)));
+			this.platformColliders.push(collider);
+			this.platformOf.set(collider.handle, i);
+		});
+		boxes.forEach((b, i) => {
+			const collider = this.world.createCollider(BC$1.ColliderDesc.cuboid(boxSize / 2, boxSize / 2).setTranslation(b.x, b.y).setSensor(true).setCollisionGroups(groups$2(GROUP_BOX, 65535)));
+			this.boxOf.set(collider.handle, i);
+		});
+		this.setTime(time, true);
+	}
+	/** Free the WASM memory of the world. */
+	dispose() {
+		this.world.free();
+	}
+	/** Put the moving platforms where they are at time t, then refresh Rapier's acceleration structures. */
+	setTime(t, force = false) {
+		if (!force && t === this.time) return;
+		this.time = t;
+		if (!this.hasMovingPlatforms && !force) return;
+		this.platforms.forEach((def, i) => {
+			if (!def.move) return;
+			const s = platformPositionAt(def, t);
+			this.positions[i].x = s.x;
+			this.positions[i].y = s.y;
+			this.platformColliders[i].setTranslation({
+				x: s.x,
+				y: s.y
+			});
+		});
+		this.world.step();
+	}
+	getTime() {
+		return this.time;
+	}
+	/** Current center of a platform. */
+	platformPosition(index) {
+		return this.positions[index];
+	}
+	/** Current rectangle of a platform (center coordinates). */
+	platformRect(index) {
+		const p = this.positions[index];
+		const def = this.platforms[index];
+		return {
+			x: p.x,
+			y: p.y,
+			w: def.w,
+			h: def.h
+		};
+	}
+	isMoving(index) {
+		return !!this.platforms[index]?.move;
+	}
+	mover(size) {
+		const key = `${size.w}x${size.h}`;
+		let mover = this.movers.get(key);
+		if (!mover) {
+			const hw = size.w / 2, hh = size.h / 2;
+			mover = {
+				size,
+				shape: new BC$1.Cuboid(hw, hh),
+				floorProbe: new BC$1.Cuboid(Math.max(.5, hw - PROBE_INSET), PROBE / 2),
+				ceilingProbe: new BC$1.Cuboid(Math.max(.5, hw - PROBE_INSET), PROBE / 2),
+				sideProbe: new BC$1.Cuboid(PROBE / 2, Math.max(.5, hh - PROBE_INSET))
+			};
+			this.movers.set(key, mover);
+		}
+		return mover;
+	}
+	platformIndex(collider) {
+		return collider ? this.platformOf.get(collider.handle) ?? -1 : -1;
+	}
+	/**
+	* Move a body of the given size from (x, y) by (dx, dy): horizontally, then
+	* vertically, each time stopping before the first platform, so the body
+	* slides along walls, floors and ceilings. `exclude` is a platform ignored
+	* by this move (a carrier).
+	*/
+	move(size, x, y, dx, dy, exclude = -1) {
+		const mover = this.mover(size);
+		const contacts = [];
+		if (dx !== 0) {
+			const hit = this.sweepAxis(mover, x, y, Math.sign(dx), 0, Math.abs(dx), exclude);
+			x += Math.sign(dx) * hit.distance;
+			if (hit.platform >= 0) contacts.push({
+				platform: hit.platform,
+				nx: -Math.sign(dx),
+				ny: 0
+			});
+		}
+		if (dy !== 0) {
+			const hit = this.sweepAxis(mover, x, y, 0, Math.sign(dy), Math.abs(dy), exclude);
+			y += Math.sign(dy) * hit.distance;
+			if (hit.platform >= 0) contacts.push({
+				platform: hit.platform,
+				nx: 0,
+				ny: -Math.sign(dy)
+			});
+		}
+		return {
+			x,
+			y,
+			contacts
+		};
+	}
+	/** Cast a shape along a unit axis: how far it can go, and the platform that stops it (-1: none). */
+	sweepAxis(mover, x, y, ux, uy, length, exclude) {
+		const skipped = /* @__PURE__ */ new Set();
+		if (exclude >= 0) skipped.add(exclude);
+		for (let attempt = 0; attempt <= SWEEP_RETRIES; attempt++) {
+			const hit = this.world.castShape({
+				x,
+				y
+			}, 0, {
+				x: ux,
+				y: uy
+			}, mover.shape, OFFSET, length, false, this.queryFlags, this.levelFilter, void 0, void 0, skipped.size > 0 ? ((c) => !skipped.has(this.platformIndex(c))) : void 0);
+			if (!hit) return {
+				distance: length,
+				platform: -1
+			};
+			const platform = this.platformIndex(hit.collider);
+			if (hit.normal1.x * ux + hit.normal1.y * uy > -.5 || this.crossOverlap(mover, x, y, ux, platform) <= 0) {
+				skipped.add(platform);
+				continue;
+			}
+			return {
+				distance: Math.max(0, Math.min(length, hit.time_of_impact)),
+				platform
+			};
+		}
+		return {
+			distance: length,
+			platform: -1
+		};
+	}
+	/** Overlap between a body and a platform across a motion axis (vertical overlap for a horizontal move). */
+	crossOverlap(mover, x, y, ux, platform) {
+		const rect = this.platformRect(platform);
+		if (ux !== 0) {
+			const half = mover.size.h / 2;
+			return Math.min(y + half, rect.y + rect.h / 2) - Math.max(y - half, rect.y - rect.h / 2);
+		}
+		const half = mover.size.w / 2;
+		return Math.min(x + half, rect.x + rect.w / 2) - Math.max(x - half, rect.x - rect.w / 2);
+	}
+	/** Platforms touched (or nearly touched) by a body centered on (x, y), by side. */
+	touching(size, x, y) {
+		const mover = this.mover(size);
+		const hw = size.w / 2, hh = size.h / 2;
+		return {
+			floor: this.overlaps(mover.floorProbe, x, y + hh + PROBE / 2),
+			ceiling: this.overlaps(mover.ceilingProbe, x, y - hh - PROBE / 2),
+			left: this.overlaps(mover.sideProbe, x - hw - PROBE / 2, y),
+			right: this.overlaps(mover.sideProbe, x + hw + PROBE / 2, y)
+		};
+	}
+	/** Platforms overlapping a probe shape. Indices are sorted, so results never depend on Rapier's order. */
+	overlaps(shape, x, y) {
+		const found = [];
+		this.world.intersectionsWithShape({
+			x,
+			y
+		}, 0, shape, (collider) => {
+			const index = this.platformIndex(collider);
+			if (index >= 0) found.push(index);
+			return true;
+		}, this.queryFlags, this.levelFilter);
+		return found.sort((a, b) => a - b);
+	}
+	/**
+	* Push a body out of the platforms it overlaps (a moving platform ran into
+	* it, or it was teleported into the ground). Returns the corrected position.
+	*/
+	depenetrate(size, x, y) {
+		const mover = this.mover(size);
+		for (let pass = 0; pass < DEPENETRATION_PASSES; pass++) {
+			let deepest = null;
+			this.world.intersectionsWithShape({
+				x,
+				y
+			}, 0, mover.shape, (collider) => {
+				if (this.platformIndex(collider) < 0) return true;
+				const contact = collider.contactShape(mover.shape, {
+					x,
+					y
+				}, 0, 0);
+				if (contact && contact.distance < 0 && (!deepest || contact.distance < deepest.distance)) deepest = contact;
+				return true;
+			}, this.queryFlags, this.levelFilter);
+			const contact = deepest;
+			if (!contact) break;
+			const push = -contact.distance + OFFSET;
+			x += contact.normal1.x * push;
+			y += contact.normal1.y * push;
+		}
+		return {
+			x,
+			y
+		};
+	}
+	/**
+	* Slide a body in a straight line from (x, y) toward (toX, toY) and stop
+	* before the first platform. Used to spawn projectiles without putting
+	* them inside a wall.
+	*/
+	sweep(size, x, y, toX, toY) {
+		const mover = this.mover(size);
+		const dx = toX - x, dy = toY - y;
+		const length = Math.hypot(dx, dy);
+		if (length < 1e-6) return {
+			x,
+			y
+		};
+		const hit = this.world.castShape({
+			x,
+			y
+		}, 0, {
+			x: dx / length,
+			y: dy / length
+		}, mover.shape, OFFSET, length, false, this.queryFlags, this.levelFilter);
+		if (!hit) return {
+			x: toX,
+			y: toY
+		};
+		const t = Math.max(0, hit.time_of_impact);
+		return {
+			x: x + dx / length * t,
+			y: y + dy / length * t
+		};
+	}
+	/**
+	* Top of the first platform met by a vertical ray going down from (x, fromY),
+	* within `depth` pixels. Platforms the ray starts inside are ignored.
+	*/
+	groundBelow(x, fromY, depth) {
+		const hit = this.world.castRay(new BC$1.Ray({
+			x,
+			y: fromY
+		}, {
+			x: 0,
+			y: 1
+		}), depth, true, this.queryFlags, this.levelFilter, void 0, void 0, (collider) => {
+			const index = this.platformIndex(collider);
+			return index >= 0 && this.platformRect(index).y - this.platforms[index].h / 2 >= fromY;
+		});
+		if (!hit) return null;
+		return {
+			top: fromY + hit.timeOfImpact,
+			platform: this.platformIndex(hit.collider)
+		};
+	}
+	/** Item boxes overlapping a body centered on (x, y). */
+	boxesTouching(size, x, y) {
+		const mover = this.mover(size);
+		const found = [];
+		this.world.intersectionsWithShape({
+			x,
+			y
+		}, 0, mover.shape, (collider) => {
+			const index = this.boxOf.get(collider.handle);
+			if (index !== void 0) found.push(index);
+			return true;
+		}, void 0, this.boxFilter);
+		return found.sort((a, b) => a - b);
+	}
+};
+//#endregion
 //#region commons/gamemods/GMRally.ts
 var protocols$3 = getProtocol("rally", "multiplayer");
 var WIDTH$3 = 2400;
@@ -40026,6 +40468,8 @@ var ENEMY_PLAYER_COLOR_RULES = [{
 var RUN_SPEED$1 = 420;
 var RUN_ACC$1 = 2400;
 var RUN_SOFT_DEC = 1200;
+var CARRY_AIR_DEC$1 = 70;
+var CARRY_GROUND_DEC$1 = 450;
 var RUN_HARD_DEC$1 = 3e3;
 var JUMP_VELOCITY$1 = 820;
 var JUMP_BUFFER$2 = .12;
@@ -40057,6 +40501,9 @@ var BLUE_SHELL_VY_MAX = 1500;
 var HAZARD_SIZE = 30;
 var HIT_KNOCKBACK = 560;
 var HIT_JUMP = 640;
+/** A hit always ends after this long, even without a proper landing (wedged on a corner, ...). */
+var HIT_MAX_TIME = 2.5;
+var TRAMPOLINE_TOP_TOLERANCE = 12;
 var SHELL_FRAME_SIZE = 16;
 var SHELL_FRAME_COUNT = 5;
 var SHELL_FRAME_DELAY = .09;
@@ -40086,6 +40533,8 @@ var ITEM_BLUE_SHELL$1 = 4;
 var ITEM_MUSHROOM$1 = 5;
 var ITEM_STAR$1 = 6;
 var ITEM_BOMB$2 = 7;
+/** Grid-space copies of LEVELS, as written below (read by the level editor). */
+var LEVEL_SOURCES = [];
 /** Maps are static and known to all peers; their geometry is never sent in snapshots. */
 var LEVELS$1 = (function() {
 	const LEVELS = [
@@ -40172,7 +40621,7 @@ var LEVELS$1 = (function() {
 					w: 10,
 					h: 1,
 					skin: "mud",
-					mud: 40
+					mud: 80
 				},
 				{
 					x: 33,
@@ -40360,7 +40809,7 @@ var LEVELS$1 = (function() {
 					x: 6,
 					y: 10,
 					w: 2,
-					h: 2
+					h: 4
 				},
 				{
 					x: 8,
@@ -40372,13 +40821,13 @@ var LEVELS$1 = (function() {
 					x: 9,
 					y: 9,
 					w: 2,
-					h: 2
+					h: 5
 				},
 				{
 					x: 16,
 					y: 10,
 					w: 2,
-					h: 1
+					h: 4
 				},
 				{
 					x: 18,
@@ -40388,9 +40837,9 @@ var LEVELS$1 = (function() {
 				},
 				{
 					x: 32,
-					y: 13,
+					y: 12,
 					w: 3,
-					h: 1
+					h: 2
 				},
 				{
 					x: 56.5,
@@ -40498,7 +40947,7 @@ var LEVELS$1 = (function() {
 					w: 3,
 					h: 1,
 					skin: "mud",
-					mud: 60
+					mud: 110
 				},
 				{
 					x: 46,
@@ -40509,16 +40958,16 @@ var LEVELS$1 = (function() {
 					trampoline: 1150
 				},
 				{
-					x: 55,
+					x: 54,
 					y: 7,
-					w: 2,
+					w: 3,
 					h: 31,
 					skin: "grass"
 				},
 				{
-					x: 65,
+					x: 63,
 					y: 16,
-					w: 35,
+					w: 37,
 					h: 22,
 					skin: "grass"
 				},
@@ -40539,7 +40988,7 @@ var LEVELS$1 = (function() {
 				{
 					x: 78,
 					y: 13,
-					w: 1,
+					w: 2,
 					h: 1,
 					skin: "box"
 				},
@@ -40570,7 +41019,7 @@ var LEVELS$1 = (function() {
 					w: 7,
 					h: 1,
 					skin: "mud",
-					mud: 80
+					mud: 140
 				},
 				{
 					x: 108,
@@ -40603,23 +41052,38 @@ var LEVELS$1 = (function() {
 				{
 					x: 124,
 					y: 12,
-					w: 2,
+					w: 3,
 					h: 1,
 					skin: "box"
 				},
 				{
 					x: 131,
 					y: 12,
-					w: 2,
+					w: 3,
 					h: 1,
 					skin: "box"
 				},
 				{
 					x: 138,
 					y: 12,
-					w: 2,
+					w: 3,
 					h: 1,
 					skin: "box"
+				},
+				{
+					x: 100,
+					y: 16,
+					w: 43,
+					h: 1,
+					skin: "mud",
+					mud: 170
+				},
+				{
+					x: 100,
+					y: 17,
+					w: 43,
+					h: 21,
+					skin: "grass"
 				},
 				{
 					x: 143,
@@ -40719,20 +41183,20 @@ var LEVELS$1 = (function() {
 					y: 14
 				},
 				{
-					x: 54,
+					x: 53,
 					y: 15
 				},
 				{
-					x: 54,
-					y: 13
+					x: 53,
+					y: 12
+				},
+				{
+					x: 53,
+					y: 9
 				},
 				{
 					x: 54,
-					y: 10
-				},
-				{
-					x: 54,
-					y: 7
+					y: 6
 				},
 				...Array.from({ length: 11 }, (_, i) => ({
 					x: 67 + 2 * i,
@@ -40930,9 +41394,13 @@ var LEVELS$1 = (function() {
 				},
 				{
 					x: 46,
-					y: 5,
+					y: 2,
 					w: 11,
-					h: 2
+					h: 5,
+					spawn: {
+						dx: 8.5,
+						dy: 4.5
+					}
 				},
 				{
 					x: 66,
@@ -40944,13 +41412,41 @@ var LEVELS$1 = (function() {
 					x: 99,
 					y: 2,
 					w: 1,
-					h: 8
+					h: 14,
+					spawn: {
+						dx: .5,
+						dy: 7.5
+					}
 				},
 				{
 					x: 108,
-					y: 9,
+					y: 3,
 					w: 3,
-					h: 4
+					h: 13,
+					spawn: {
+						dx: .5,
+						dy: 9.5
+					}
+				},
+				{
+					x: 124,
+					y: -2,
+					w: 3,
+					h: 18,
+					spawn: {
+						dx: .5,
+						dy: 13.5
+					}
+				},
+				{
+					x: 138,
+					y: -2,
+					w: 3,
+					h: 18,
+					spawn: {
+						dx: .5,
+						dy: 13.5
+					}
 				},
 				{
 					x: 167.5,
@@ -41314,9 +41810,9 @@ var LEVELS$1 = (function() {
 				},
 				{
 					x: 37,
-					y: 10,
+					y: 4,
 					w: 1,
-					h: 4
+					h: 10
 				},
 				{
 					x: 62,
@@ -41326,9 +41822,9 @@ var LEVELS$1 = (function() {
 				},
 				{
 					x: 89,
-					y: 10,
+					y: 0,
 					w: 1,
-					h: 4
+					h: 14
 				},
 				{
 					x: 120.5,
@@ -41650,21 +42146,21 @@ var LEVELS$1 = (function() {
 				},
 				{
 					x: 53,
-					y: 9,
+					y: 5,
 					w: 1,
-					h: 4
+					h: 8
 				},
 				{
 					x: 76,
-					y: 1,
+					y: -2,
 					w: 1,
-					h: 4
+					h: 7
 				},
 				{
 					x: 102,
-					y: 9,
+					y: 3,
 					w: 1,
-					h: 4
+					h: 10
 				},
 				{
 					x: 109.5,
@@ -41679,154 +42175,155 @@ var LEVELS$1 = (function() {
 			name: "Muddy Canyon",
 			spawnX: 0,
 			spawnY: 0,
-			finishX: 8e3,
+			finishX: 5056,
 			deathY: 1024,
 			platforms: [
 				{
 					x: -3,
-					y: -2,
+					y: -4,
 					w: 3,
-					h: 34,
+					h: 54,
 					skin: "grass"
 				},
 				{
 					x: 0,
-					y: 8,
-					w: 25,
-					h: 24,
+					y: 14,
+					w: 7,
+					h: 36,
 					skin: "grass"
 				},
 				{
-					x: 10,
-					y: 7,
+					x: 7,
+					y: 5,
+					w: 1,
+					h: 9,
+					skin: "box"
+				},
+				{
+					x: 7,
+					y: 14,
+					w: 38,
+					h: 1,
+					skin: "mud",
+					mud: 80
+				},
+				{
+					x: 7,
+					y: 15,
+					w: 38,
+					h: 35,
+					skin: "grass"
+				},
+				{
+					x: 4,
+					y: 2,
+					w: 1,
+					h: 9,
+					skin: "box"
+				},
+				{
+					x: 7,
+					y: 4,
+					w: 8,
+					h: 1,
+					skin: "grass"
+				},
+				{
+					x: 18,
+					y: 2,
+					w: 3,
+					h: 1,
+					skin: "box"
+				},
+				{
+					x: 24,
+					y: -1,
 					w: 1,
 					h: 1,
 					skin: "box"
 				},
 				{
-					x: 16,
-					y: 6,
+					x: 27,
+					y: -4,
 					w: 2,
-					h: 2,
+					h: 1,
+					skin: "vertical-trampoline",
+					trampoline: 1e3
+				},
+				{
+					x: 31,
+					y: -7,
+					w: 1,
+					h: 1,
 					skin: "box"
 				},
 				{
-					x: 25,
-					y: 11,
-					w: 5,
-					h: 21,
+					x: 45,
+					y: 14,
+					w: 7,
+					h: 36,
 					skin: "grass"
 				},
 				{
-					x: 30,
-					y: 11,
-					w: 7,
+					x: 49,
+					y: 13,
+					w: 1,
 					h: 1,
-					skin: "mud",
-					mud: 90
+					skin: "box"
 				},
 				{
-					x: 30,
-					y: 12,
-					w: 7,
+					x: 52,
+					y: 30,
+					w: 25,
 					h: 20,
 					skin: "grass"
 				},
 				{
-					x: 37,
-					y: 11,
-					w: 13,
-					h: 21,
-					skin: "grass"
-				},
-				{
-					x: 28,
-					y: 10,
-					w: 1,
-					h: 1,
-					skin: "box"
-				},
-				{
-					x: 32,
-					y: 8,
-					w: 2,
-					h: 1,
-					skin: "box"
-				},
-				{
-					x: 44,
-					y: 10,
-					w: 1,
-					h: 1,
-					skin: "box"
-				},
-				{
 					x: 54,
+					y: 14,
+					w: 1,
+					h: 12,
+					skin: "box"
+				},
+				{
+					x: 55,
+					y: 14,
+					w: 3,
+					h: 1,
+					skin: "box"
+				},
+				{
+					x: 55,
 					y: 13,
-					w: 26,
-					h: 19,
-					skin: "grass"
+					w: 3,
+					h: 1,
+					skin: "mud",
+					mud: 80
 				},
 				{
 					x: 58,
-					y: 11,
+					y: -8,
 					w: 1,
-					h: 2,
+					h: 23,
 					skin: "box"
 				},
 				{
-					x: 60,
-					y: 9,
-					w: 12,
-					h: 1,
-					skin: "box"
-				},
-				{
-					x: 75,
+					x: 73,
 					y: 12,
 					w: 1,
-					h: 1,
+					h: 15,
 					skin: "box"
 				},
 				{
-					x: 85,
-					y: 15,
-					w: 15,
-					h: 17,
+					x: 77,
+					y: 14,
+					w: 3,
+					h: 36,
 					skin: "grass"
 				},
 				{
-					x: 91,
-					y: 14,
-					w: 1,
-					h: 1,
-					skin: "box"
-				},
-				{
-					x: 98,
-					y: 14,
-					w: 2,
-					h: 1,
-					skin: "vertical-trampoline",
-					trampoline: 1450
-				},
-				{
-					x: 100,
-					y: 7,
-					w: 25,
-					h: 25,
-					skin: "grass"
-				},
-				{
-					x: 108,
-					y: 5,
-					w: 2,
-					h: 2,
-					skin: "box"
-				},
-				{
-					x: 115,
-					y: 6,
+					x: 62,
+					y: 29,
 					w: 1,
 					h: 1,
 					skin: "box"
@@ -41834,273 +42331,277 @@ var LEVELS$1 = (function() {
 			],
 			items: [
 				{
-					x: 5,
-					y: 7
-				},
-				{
-					x: 13,
-					y: 7
-				},
-				{
-					x: 14,
-					y: 6
-				},
-				{
-					x: 20,
-					y: 7
-				},
-				{
-					x: 27,
+					x: 55,
 					y: 10
 				},
 				{
-					x: 32,
-					y: 6
-				},
-				{
-					x: 33,
-					y: 6
-				},
-				{
-					x: 31,
+					x: 56,
 					y: 10
 				},
 				{
-					x: 35,
+					x: 57,
 					y: 10
 				},
 				{
-					x: 41,
-					y: 10
+					x: 50,
+					y: 13
 				},
 				{
-					x: 47,
-					y: 10
+					x: 53,
+					y: 14
+				},
+				{
+					x: 53,
+					y: 16
+				},
+				{
+					x: 53,
+					y: 18
+				},
+				{
+					x: 53,
+					y: 20
+				},
+				{
+					x: 53,
+					y: 22
+				},
+				{
+					x: 53,
+					y: 25
 				},
 				{
 					x: 52,
-					y: 9
+					y: 29
 				},
 				{
-					x: 62,
-					y: 8
+					x: 9,
+					y: 13
 				},
 				{
-					x: 65,
-					y: 8
+					x: 11,
+					y: 13
 				},
 				{
-					x: 68,
-					y: 8
+					x: 13,
+					y: 13
 				},
 				{
-					x: 63,
-					y: 12
-				},
-				{
-					x: 67,
-					y: 12
-				},
-				{
-					x: 71,
-					y: 12
-				},
-				{
-					x: 82,
-					y: 11
-				},
-				{
-					x: 88,
-					y: 14
-				},
-				{
-					x: 94,
-					y: 14
-				},
-				{
-					x: 96,
-					y: 14
-				},
-				{
-					x: 104,
-					y: 6
-				},
-				{
-					x: 112,
-					y: 6
-				},
-				{
-					x: 119,
-					y: 6
-				},
-				{
-					x: 2,
-					y: 7
-				},
-				{
-					x: 8,
-					y: 7
-				},
-				{
-					x: 10,
-					y: 6
-				},
-				{
-					x: 16,
-					y: 5
+					x: 15,
+					y: 13
 				},
 				{
 					x: 17,
-					y: 5
+					y: 13
 				},
 				{
-					x: 23,
-					y: 7
+					x: 19,
+					y: 13
 				},
 				{
-					x: 26,
-					y: 10
+					x: 22,
+					y: 13
+				},
+				{
+					x: 25,
+					y: 13
 				},
 				{
 					x: 29,
-					y: 10
+					y: 13
 				},
 				{
-					x: 38,
-					y: 10
+					x: 33,
+					y: 13
 				},
 				{
-					x: 44,
-					y: 9
+					x: 37,
+					y: 13
+				},
+				{
+					x: 41,
+					y: 13
+				},
+				{
+					x: 45,
+					y: 13
 				},
 				{
 					x: 49,
+					y: 12
+				},
+				{
+					x: 4,
+					y: 13
+				},
+				{
+					x: 4,
+					y: 12
+				},
+				{
+					x: 4,
+					y: 11
+				},
+				{
+					x: 6,
 					y: 10
+				},
+				{
+					x: 6,
+					y: 8
+				},
+				{
+					x: 6,
+					y: 6
+				},
+				{
+					x: 13,
+					y: 3
+				},
+				{
+					x: 5,
+					y: 2
+				},
+				{
+					x: 56,
+					y: 28
+				},
+				{
+					x: 60,
+					y: 28
+				},
+				{
+					x: 64,
+					y: 28
+				},
+				{
+					x: 68,
+					y: 28
+				},
+				{
+					x: 72,
+					y: 29
+				},
+				{
+					x: 72,
+					y: 27
+				},
+				{
+					x: 63,
+					y: 26
+				},
+				{
+					x: 62,
+					y: 28
+				},
+				{
+					x: 55,
+					y: 11
+				},
+				{
+					x: 56,
+					y: 11
+				},
+				{
+					x: 57,
+					y: 11
+				},
+				{
+					x: 55,
+					y: 12
 				},
 				{
 					x: 56,
 					y: 12
 				},
 				{
-					x: 58,
-					y: 10
-				},
-				{
-					x: 70,
-					y: 8
-				},
-				{
-					x: 75,
-					y: 11
-				},
-				{
-					x: 77,
+					x: 57,
 					y: 12
-				},
-				{
-					x: 79,
-					y: 12
-				},
-				{
-					x: 86,
-					y: 14
-				},
-				{
-					x: 91,
-					y: 13
-				},
-				{
-					x: 92,
-					y: 14
-				},
-				{
-					x: 102,
-					y: 6
-				},
-				{
-					x: 108,
-					y: 4
-				},
-				{
-					x: 109,
-					y: 4
-				},
-				{
-					x: 115,
-					y: 5
-				},
-				{
-					x: 117,
-					y: 6
-				},
-				{
-					x: 122,
-					y: 6
 				}
 			],
 			checkpoints: [
 				{
 					x: 0,
-					y: 4,
+					y: 10,
 					w: 1,
 					h: 4
 				},
 				{
-					x: 40,
-					y: 7,
+					x: 8,
+					y: -2,
 					w: 1,
+					h: 6
+				},
+				{
+					x: 19,
+					y: -6,
+					w: 1,
+					h: 20
+				},
+				{
+					x: 46,
+					y: -8,
+					w: 1,
+					h: 22
+				},
+				{
+					x: 52,
+					y: 26,
+					w: 2,
 					h: 4
 				},
 				{
-					x: 55,
-					y: 9,
+					x: 73,
+					y: 27,
 					w: 1,
-					h: 4
+					h: 3
 				},
 				{
-					x: 87,
-					y: 11,
-					w: 1,
-					h: 4
-				},
-				{
-					x: 124.5,
+					x: 78.5,
 					y: -5,
 					w: 1,
-					h: 12
+					h: 19
 				}
 			],
 			subCheckpoints: []
 		}
 	];
-	for (const level of LEVELS) {
-		for (const p of level.platforms) {
-			p.x *= GRID_SIZE;
-			p.y *= GRID_SIZE;
-			p.w *= GRID_SIZE;
-			p.h *= GRID_SIZE;
-			p.x += p.w / 2;
-			p.y += p.h / 2;
-		}
-		for (const cp of [...level.checkpoints, ...level.subCheckpoints]) {
-			cp.x *= GRID_SIZE;
-			cp.y *= GRID_SIZE;
-			cp.w = (cp.w ?? 1) * GRID_SIZE;
-			cp.h = (cp.h ?? 1) * GRID_SIZE;
-			if (cp.spawn) cp.spawn = {
-				dx: cp.spawn.dx * GRID_SIZE,
-				dy: cp.spawn.dy * GRID_SIZE
-			};
-		}
-		for (const i of level.items) {
-			i.x = GRID_SIZE * (i.x + .5);
-			i.y = GRID_SIZE * (i.y + .5);
-		}
-		level.cameraBottom = Math.max(...level.platforms.filter((p) => (p.skin ?? "grass") === "grass").map((p) => p.y - p.h / 2)) + 512;
-		level.deathY = Math.max(level.deathY, level.cameraBottom + PLAYER_H$1);
-	}
-	return LEVELS;
+	LEVEL_SOURCES.push(...LEVELS.map((level) => structuredClone(level)));
+	return LEVELS.map(prepareLevel);
 })();
+/**
+* Converts a level written in grid space (platforms, checkpoints and items as
+* top-left grid cells) into world space. Returns a new object.
+*/
+function prepareLevel(source) {
+	const level = structuredClone(source);
+	for (const p of level.platforms) {
+		p.x *= GRID_SIZE;
+		p.y *= GRID_SIZE;
+		p.w *= GRID_SIZE;
+		p.h *= GRID_SIZE;
+		p.x += p.w / 2;
+		p.y += p.h / 2;
+	}
+	for (const cp of [...level.checkpoints, ...level.subCheckpoints]) {
+		cp.x *= GRID_SIZE;
+		cp.y *= GRID_SIZE;
+		cp.w = (cp.w ?? 1) * GRID_SIZE;
+		cp.h = (cp.h ?? 1) * GRID_SIZE;
+		if (cp.spawn) cp.spawn = {
+			dx: cp.spawn.dx * GRID_SIZE,
+			dy: cp.spawn.dy * GRID_SIZE
+		};
+	}
+	for (const i of level.items) {
+		i.x = GRID_SIZE * (i.x + .5);
+		i.y = GRID_SIZE * (i.y + .5);
+	}
+	const groundTops = level.platforms.filter((p) => (p.skin ?? "grass") === "grass").map((p) => p.y - p.h / 2);
+	level.cameraBottom = (groundTops.length > 0 ? Math.max(...groundTops) : 1024) + 512;
+	level.deathY = Math.max(level.deathY, level.cameraBottom + PLAYER_H$1);
+	return level;
+}
 /** All game rectangles use center coordinates: (x, y) is the center. */
 function overlapsCenter(a, b) {
 	return Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
@@ -42145,22 +42646,57 @@ function distanceToCheckpointFace(x, y, checkpoint) {
 }
 /** Position and velocity of a platform at time t (velocity = derivative). */
 function samplePlatform(def, t) {
-	const m = def.move;
-	if (!m) return {
-		x: def.x,
-		y: def.y,
-		vx: 0,
-		vy: 0
-	};
-	const w = 2 * Math.PI / m.period;
-	const a = w * t + 2 * Math.PI * m.phase;
-	return {
-		x: def.x + m.ax * Math.sin(a),
-		y: def.y + m.ay * Math.sin(a),
-		vx: m.ax * w * Math.cos(a),
-		vy: m.ay * w * Math.cos(a)
-	};
+	return platformPositionAt(def, t);
 }
+/**
+* Collision box of a player: the sprite box, half a pixel shorter at the top,
+* so a player still fits through the one-tile (64 px) tunnels of the levels
+* (bodies keep a tiny gap to the platforms). Its bottom is the player's feet.
+*/
+var PLAYER_SIZE = {
+	w: PLAYER_W$1,
+	h: 63.5
+};
+/** Center of the collision box relative to the player's center. */
+var PLAYER_BODY_DY = (PLAYER_H$1 - PLAYER_SIZE.h) / 2;
+var HAZARD_BODY = {
+	w: HAZARD_SIZE,
+	h: HAZARD_SIZE
+};
+/** Move a horizontal speed toward a target speed (running acceleration / braking). */
+function approachSpeed(vx, target, dt) {
+	if (vx === target) return vx;
+	const step = (vx * target < 0 ? RUN_HARD_DEC$1 : Math.abs(vx) > Math.abs(target) ? RUN_SOFT_DEC : RUN_ACC$1) * dt;
+	return vx < target ? Math.min(target, vx + step) : Math.max(target, vx - step);
+}
+/**
+* Local (never saved) physical state of a player. Everything here is either
+* recomputed every frame or derived from the shared state with a Rapier query,
+* so a snapshot load only has to refresh `touch`.
+*/
+var PlayerBody = class {
+	/** Platforms touched at the end of the last step (Rapier probes). */
+	touch = NO_TOUCH;
+	/** Target running speed chosen by Player.control. */
+	dir = 0;
+	wallSliding = false;
+	wallJumping = false;
+	stunned = false;
+	/** True while the player's feet touch mud; jumping is disabled on mud. */
+	mudContact = false;
+	mudVmax = -1;
+	/** Opponents this player knocked down (items it threw or dropped); drives the cheer. */
+	hitsLanded = 0;
+	onFloor() {
+		return this.touch.floor.length > 0;
+	}
+	onLeft() {
+		return this.touch.left.length > 0;
+	}
+	onRight() {
+		return this.touch.right.length > 0;
+	}
+};
 var RallyAnimatorState = /* @__PURE__ */ function(RallyAnimatorState) {
 	RallyAnimatorState[RallyAnimatorState["IDLE"] = 0] = "IDLE";
 	RallyAnimatorState[RallyAnimatorState["WALKING"] = 1] = "WALKING";
@@ -42170,10 +42706,30 @@ var RallyAnimatorState = /* @__PURE__ */ function(RallyAnimatorState) {
 	RallyAnimatorState[RallyAnimatorState["WALL_SLIDE"] = 5] = "WALL_SLIDE";
 	RallyAnimatorState[RallyAnimatorState["WALL_JUMP"] = 6] = "WALL_JUMP";
 	RallyAnimatorState[RallyAnimatorState["WALL_HANG"] = 7] = "WALL_HANG";
-	RallyAnimatorState[RallyAnimatorState["STUNNED"] = 4] = "STUNNED";
+	RallyAnimatorState[RallyAnimatorState["THROW"] = 8] = "THROW";
+	RallyAnimatorState[RallyAnimatorState["HURT"] = 9] = "HURT";
+	RallyAnimatorState[RallyAnimatorState["MUD"] = 10] = "MUD";
+	RallyAnimatorState[RallyAnimatorState["CHEER"] = 11] = "CHEER";
+	RallyAnimatorState[RallyAnimatorState["CHEER_RUN"] = 12] = "CHEER_RUN";
+	RallyAnimatorState[RallyAnimatorState["THROW_RUN"] = 13] = "THROW_RUN";
 	return RallyAnimatorState;
 }(RallyAnimatorState || {});
-var RallyAnimator = class RallyAnimator extends platformEngine.Animator {
+/** One-shot gestures layered over the movement animations. */
+var ANIM_THROW_TIME = .32;
+var ANIM_POWER_TIME = .45;
+var ANIM_CHEER_TIME = 1;
+var ANIM_SQUASH_TIME = .16;
+/** How deep feet sink into mud (sprite pixels before zoom). */
+var ANIM_MUD_SINK = 5;
+/**
+* Sprite-sheet animation of a player: one row per state, 32x48 frames, plus
+* procedural squash / stretch, tilt and sinking on top of the frames.
+*/
+var RallyAnimator = class RallyAnimator {
+	texture;
+	static FRAME_W = 32;
+	static FRAME_H = 48;
+	static VISUAL_ZOOM = 1.3;
 	static ANIMATION_LINES = {
 		[0]: {
 			delay: .2,
@@ -42198,197 +42754,160 @@ var RallyAnimator = class RallyAnimator extends platformEngine.Animator {
 		[6]: {
 			delay: .2,
 			count: 5
+		},
+		[8]: {
+			delay: ANIM_THROW_TIME / 4,
+			count: 4
+		},
+		[13]: {
+			delay: ANIM_THROW_TIME / 4,
+			count: 4
+		},
+		[9]: {
+			delay: .09,
+			count: 4
+		},
+		[10]: {
+			delay: .13,
+			count: 10
+		},
+		[11]: {
+			delay: .14,
+			count: 4
+		},
+		[12]: {
+			delay: .1,
+			count: 8
 		}
 	};
+	state = 0;
+	index = 0;
+	tick = RallyAnimator.ANIMATION_LINES[0].delay;
+	facingLeft = false;
+	throwTimer = 0;
+	cheerTimer = 0;
+	lastItem = ITEM_NONE$1;
+	lastHitsLanded = 0;
+	squash = 0;
+	spin = 0;
+	lean = 0;
+	wasGrounded = true;
+	lastVy = 0;
+	mud = false;
 	constructor(texture) {
-		super(32, 48, texture, null, RallyAnimator.ANIMATION_LINES, 100);
+		this.texture = texture;
 	}
-	/** Picks the animation state from the block's physical state. */
-	update(block, walker, direction, current) {
-		const b = block;
+	updateFacing(vx) {
+		if (vx < 0) this.facingLeft = true;
+		else if (vx > 0) this.facingLeft = false;
+	}
+	/** Starts gestures from state changes: an item used, an opponent hit. */
+	detectGestures(p, body) {
+		if (this.lastItem !== ITEM_NONE$1 && p.item === ITEM_NONE$1 && !p.hit && p.respawn <= 0) {
+			if (this.lastItem === ITEM_MUSHROOM$1 || this.lastItem === ITEM_STAR$1) this.cheerTimer = Math.max(this.cheerTimer, ANIM_POWER_TIME);
+			else this.throwTimer = ANIM_THROW_TIME;
+		}
+		this.lastItem = p.item;
+		if (body.hitsLanded !== this.lastHitsLanded) {
+			if (body.hitsLanded > this.lastHitsLanded && !p.hit) this.cheerTimer = ANIM_CHEER_TIME;
+			this.lastHitsLanded = body.hitsLanded;
+		}
+		if (p.hit || p.respawn > 0) {
+			this.throwTimer = 0;
+			this.cheerTimer = 0;
+		}
+	}
+	/** Picks the animation state from the player's physical state. */
+	choose(p, body) {
 		const S = RallyAnimatorState;
+		const current = this.state;
 		const to = (s) => current === s ? { type: "loop" } : {
 			type: "switch",
 			state: s
 		};
-		if (b.stunned) return to(S.STUNNED);
-		const grounded = walker.onFloor();
-		if (!grounded && b.wallJumping && b.velocity.y < 0) return to(S.WALL_JUMP);
-		if ((walker.onLeft() && direction.dir < 0 || walker.onRight() && direction.dir > 0) && !grounded) {
-			if (current === S.WALL_SLIDE) return { type: "loop" };
-			return to(S.WALL_SLIDE);
+		if (body.stunned) return to(S.HURT);
+		const grounded = body.onFloor();
+		const running = grounded && Math.abs(p.vx) > 20;
+		if (this.throwTimer > 0) return to(running ? S.THROW_RUN : S.THROW);
+		if (this.cheerTimer > 0 || p.finished && grounded) return to(running ? S.CHEER_RUN : S.CHEER);
+		if (!grounded && body.wallJumping && p.vy < 0) return to(S.WALL_JUMP);
+		if ((body.onLeft() && body.dir < 0 || body.onRight() && body.dir > 0) && !grounded) return to(S.WALL_SLIDE);
+		if (current === S.WALL_SLIDE && p.vy < 0) return to(S.WALL_JUMP);
+		if (current === S.WALL_JUMP && p.vy < 0) return { type: "loop" };
+		if (!grounded) return p.vy < -35 ? to(S.JUMPING) : to(S.FALLING);
+		if (this.mud) return to(S.MUD);
+		return running ? to(S.RUNNING) : to(S.IDLE);
+	}
+	frame(p, body, dt) {
+		this.updateFacing(p.vx);
+		this.detectGestures(p, body);
+		this.throwTimer = Math.max(0, this.throwTimer - dt);
+		this.cheerTimer = Math.max(0, this.cheerTimer - dt);
+		const grounded = body.onFloor();
+		if (grounded && !this.wasGrounded && this.lastVy > 300) this.squash = Math.max(this.squash, Math.min(1, (this.lastVy - 300) / 900) * .7 + .3);
+		else if (!grounded && this.wasGrounded && p.vy < -400) this.squash = -.6;
+		this.squash *= Math.exp(-dt / (ANIM_SQUASH_TIME / 3));
+		this.wasGrounded = grounded;
+		this.lastVy = p.vy;
+		if (body.stunned && !grounded) this.spin += dt * 13;
+		else {
+			const upright = Math.round(this.spin / (Math.PI * 2)) * Math.PI * 2;
+			this.spin = upright + (this.spin - upright) * Math.exp(-dt * 18);
+			if (Math.abs(this.spin - upright) < .01) this.spin = 0;
 		}
-		if (current === S.WALL_SLIDE && b.velocity.y < 0) return to(S.WALL_JUMP);
-		if (current === S.WALL_JUMP && b.velocity.y < 0) return { type: "loop" };
-		if (!grounded) {
-			if (b.velocity.y < -35) return to(S.JUMPING);
-			return to(S.FALLING);
-		}
-		return Math.abs(b.velocity.x) > 20 ? to(S.RUNNING) : to(S.IDLE);
-	}
-	getVisualZoom() {
-		return 1.3;
-	}
-};
-var Walker = class extends platformEngine.Walker {};
-/**
-* Non-solid game entity. The engine still runs detectCollision for these blocks,
-* even though applyCollision disables physical response. Authoritative contacts
-* are handled by GMRally; hazard subclasses own their replicated state.
-*/
-var Entity$1 = class extends platformEngine.Block {
-	kind;
-	entityId;
-	sourceIndex;
-	entitySize;
-	active = true;
-	constructor(kind, entityId, sourceIndex, entitySize) {
-		super();
-		this.kind = kind;
-		this.entityId = entityId;
-		this.sourceIndex = sourceIndex;
-		this.entitySize = entitySize;
-	}
-	getSize() {
-		const size = this.active ? this.entitySize : 0;
-		return {
-			width: size,
-			height: size
-		};
-	}
-	applyCollision(_id, _clientData, _other) {
-		return false;
-	}
-	detectCollision(_id, other, _entrySide, engine, _clientData) {
-		if (!this.active) return;
-		if (this.kind === "banana" && other.category === "platform") {
-			engine.game.landBanana(this.entityId);
+		const boosted = p.boostTimer > 0 || p.starTimer > 0;
+		this.mud = body.mudContact && grounded && !body.stunned && !boosted;
+		const leanTarget = boosted && grounded ? .16 : this.mud ? -.05 : 0;
+		this.lean += (leanTarget - this.lean) * Math.min(1, dt * 10);
+		const next = this.choose(p, body);
+		if (next.type === "switch") {
+			const S = RallyAnimatorState;
+			const runLike = (s) => s === S.RUNNING || s === S.CHEER_RUN;
+			const keep = runLike(this.state) && runLike(next.state);
+			this.state = next.state;
+			this.index = keep ? this.index % RallyAnimator.ANIMATION_LINES[next.state].count : 0;
+			this.tick = RallyAnimator.ANIMATION_LINES[next.state].delay;
 			return;
 		}
-		if (this.kind === "explosion" || !(other.block instanceof PlayerBlock)) return;
-		engine.game.handleEntityContact(this, other.block.index);
+		const line = RallyAnimator.ANIMATION_LINES[this.state];
+		const pace = this.state === 10 ? Math.max(.35, Math.min(1.4, Math.abs(p.vx) / 140)) : 1;
+		this.tick -= dt * pace;
+		if (this.tick > 0) return;
+		this.tick += line.delay;
+		const oneShot = this.state === 8 || this.state === 13;
+		this.index = oneShot ? Math.min(line.count - 1, this.index + 1) : (this.index + 1) % line.count;
 	}
-};
-/**
-* Engine block of a player. It holds the live physical state (position, velocity);
-* Player copies it back every frame so everything can be saved.
-*/
-var PlayerBlock = class extends platformEngine.Block {
-	index;
-	velocity = {
-		x: 0,
-		y: 0
-	};
-	direction = {
-		dir: 0,
-		acc: RUN_ACC$1,
-		softDec: RUN_SOFT_DEC,
-		hardDec: RUN_HARD_DEC$1
-	};
-	walker = new Walker();
-	effects = new platformEngine.VelocityEffectHandler();
-	wallSliding = false;
-	wallJumping = false;
-	stunned = false;
-	/** True while the player's feet overlap mud; jumping is disabled on mud. */
-	mudContact = false;
-	mudVmax = -1;
-	constructor(index) {
-		super();
-		this.index = index;
+	/** Height of the top of the head above the feet, for name tags and effects. */
+	headHeight() {
+		return PLAYER_H$1 * RallyAnimator.VISUAL_ZOOM * (1 - Math.max(0, this.squash) * .18);
 	}
-	/** An inactive player (waiting to respawn) is off the map: zero size, no contacts. */
-	active = true;
-	getSize() {
-		const on = this.active;
-		return {
-			width: on ? PLAYER_W$1 : 0,
-			height: on ? PLAYER_H$1 : 0
-		};
+	isInMud() {
+		return this.mud;
 	}
-	getWalker() {
-		return this.walker;
-	}
-	getDirection() {
-		return this.direction;
-	}
-	getVelocity() {
-		return this.velocity;
-	}
-	getVelocityEffects() {
-		return this.effects;
-	}
-	createAnimator() {
-		return new RallyAnimator("player");
-	}
-	/** Players never collide with each other: it is a race, not a brawl. */
-	applyCollision(_id, _clientData, other) {
-		return other.category !== "player" && !(other.block instanceof Entity$1);
-	}
-	detectCollision(_id, _other, _entrySide, _engine, _clientData) {}
-	processBeforeEngine(_id, dt, engine) {
-		if (engine.game.players[this.index].respawn <= 0) this.velocity.y += dt * GRAVITY$4;
-		engine.game.beforePlayerStep(this.index, this, dt);
-	}
-	processAfterEngine(_id, dt, engine) {
-		engine.game.afterPlayerStep(this.index, this, dt);
-	}
-};
-/**
-* Static or moving platform. A moving platform follows a pure function of
-* levelTime, so its position never needs to be saved.
-*/
-var PlatformBlock = class extends platformEngine.Block {
-	def;
-	forced = null;
-	trampoline;
-	mud;
-	constructor(def) {
-		super();
-		this.def = def;
-		this.x = def.x;
-		this.y = def.y;
-		this.trampoline = def.trampoline ?? -1;
-		this.mud = def.mud ?? -1;
-	}
-	detectCollision(_id, other, _entrySide, _engine, _clientData) {
-		if (this.trampoline < 0) return;
-		const horizontal = this.def.skin === "horizontal-trampoline";
-		if (other.block instanceof PlayerBlock) {
-			if (horizontal) other.block.velocity.x = Math.sign(other.block.velocity.x || other.block.direction.dir || 1) * this.trampoline;
-			else other.block.velocity.y = -this.trampoline;
-		} else if (other.block instanceof Entity$1) {
-			const entity = other.block;
-			if (typeof entity.vx === "number" && typeof entity.vy === "number") {
-				if (horizontal) entity.vx = Math.sign(entity.vx || 1) * this.trampoline;
-				else entity.vy = -this.trampoline;
-			}
+	draw(p, ctx, imageLoader) {
+		const image = imageLoader.get(this.texture);
+		const zoom = RallyAnimator.VISUAL_ZOOM;
+		this.updateFacing(p.vx);
+		const feetY = p.y + PLAYER_H$1 / 2;
+		ctx.save();
+		ctx.imageSmoothingEnabled = false;
+		if (this.mud) {
+			ctx.beginPath();
+			ctx.rect(p.x - 96, feetY - 192, 192, 192);
+			ctx.clip();
 		}
-	}
-	getSize() {
-		return {
-			width: this.def.w,
-			height: this.def.h
-		};
-	}
-	getForcedVelocity() {
-		return this.forced;
-	}
-	/** Gives the engine the exact velocity so it can carry the players standing on it. */
-	processBeforeEngine(_id, _dt, engine) {
-		if (!this.def.move) return;
-		const s = samplePlatform(this.def, engine.game.levelTime);
-		this.forced = {
-			x: s.vx,
-			y: s.vy
-		};
-	}
-	/** Re-snaps the position onto the analytic trajectory to avoid any drift. */
-	processAfterEngine(_id, _dt, engine) {
-		if (!this.def.move) return;
-		const s = samplePlatform(this.def, engine.game.levelTime);
-		this.x = s.x;
-		this.y = s.y;
+		ctx.translate(p.x, p.y);
+		if (this.facingLeft) ctx.scale(-1, 1);
+		ctx.translate(0, PLAYER_H$1 / 2 + (this.mud ? ANIM_MUD_SINK * zoom : 0));
+		ctx.rotate(this.lean);
+		const s = this.squash;
+		const sy = s > 0 ? 1 - s * .18 : 1 - s * .12;
+		const sx = s > 0 ? 1 + s * .14 : 1 + s * .08;
+		ctx.scale(zoom * sx, zoom * sy);
+		ctx.translate(0, -32);
+		if (this.spin !== 0) ctx.rotate(this.spin);
+		ctx.drawImage(image, this.index * RallyAnimator.FRAME_W, this.state * RallyAnimator.FRAME_H, RallyAnimator.FRAME_W, RallyAnimator.FRAME_H, -24, -32, PLAYER_W$1, PLAYER_H$1);
+		ctx.restore();
 	}
 };
 var Player$3 = class {
@@ -42397,6 +42916,8 @@ var Player$3 = class {
 	y = 0;
 	vx = 0;
 	vy = 0;
+	/** Horizontal momentum inherited from a moving platform, added to vx and fading out. */
+	carryVx = 0;
 	facing = 1;
 	jumpBuffer = 0;
 	wallBoost = 0;
@@ -42411,6 +42932,7 @@ var Player$3 = class {
 	checkpoint = -1;
 	subCheckpoint = -1;
 	hit = false;
+	hitTimer = 0;
 	lapsCompleted = 0;
 	finished = false;
 	finishRank = -1;
@@ -42423,6 +42945,7 @@ var Player$3 = class {
 		this.y = y;
 		this.vx = 0;
 		this.vy = 0;
+		this.carryVx = 0;
 		this.facing = 1;
 		this.jumpBuffer = 0;
 		this.wallBoost = 0;
@@ -42449,6 +42972,7 @@ var Player$3 = class {
 		this.y = y;
 		this.vx = 0;
 		this.vy = 0;
+		this.carryVx = 0;
 		this.facing = 1;
 		this.jumpBuffer = 0;
 		this.wallBoost = 0;
@@ -42470,63 +42994,60 @@ var Player$3 = class {
 		this.boostTimer = Math.max(0, this.boostTimer - dt);
 		this.slowTimer = Math.max(0, this.slowTimer - dt);
 		this.starTimer = Math.max(0, this.starTimer - dt);
+		this.hitTimer = Math.max(0, this.hitTimer - dt);
 	}
 	/** All controls are ignored during a hit, including buffered inputs. */
-	control(block, dt) {
+	control(body, dt) {
 		this.tickTimers(dt);
-		block.wallSliding = false;
-		block.wallJumping = this.wallBoost > 0;
-		block.active = this.respawn <= 0;
-		block.stunned = this.hit;
+		body.wallSliding = false;
+		body.wallJumping = this.wallBoost > 0;
+		body.stunned = this.hit;
 		if (this.respawn > 0 || this.hit) {
-			block.direction.dir = 0;
+			body.dir = 0;
 			this.jumpBuffer = 0;
 			this.itemQueued = false;
-			if (this.respawn > 0) this.freeze(block);
+			if (this.respawn > 0) {
+				this.vx = 0;
+				this.vy = 0;
+				this.carryVx = 0;
+			}
 			return;
 		}
 		if (this.finished) {
 			this.jumpBuffer = 0;
 			this.itemQueued = false;
 		}
-		if (block.mudContact) this.jumpBuffer = 0;
-		const onFloor = block.walker.onFloor();
-		const pushingWall = this.facing > 0 && block.walker.onRight() || this.facing < 0 && block.walker.onLeft();
-		if (pushingWall && onFloor) this.facing = -this.facing;
-		else if (pushingWall) this.slideOnWall(block, dt);
+		if (body.mudContact) this.jumpBuffer = 0;
+		const onFloor = body.onFloor();
+		const pushingWall = this.facing > 0 && body.onRight() || this.facing < 0 && body.onLeft();
+		if (pushingWall && onFloor && this.vy >= 0) this.facing = -this.facing;
+		else if (pushingWall) this.slideOnWall(body, dt);
 		else if (onFloor && this.jumpBuffer > 0) {
-			block.velocity.y = -820;
+			this.vy = -820;
 			this.jumpBuffer = 0;
 		}
-		this.applyDirection(block);
+		this.applyDirection(body);
 	}
-	freeze(block) {
-		block.velocity.x = 0;
-		block.velocity.y = 0;
-		block.direction.dir = 0;
-		this.jumpBuffer = 0;
-		this.itemQueued = false;
-	}
-	slideOnWall(block, dt) {
-		block.wallSliding = true;
-		if (block.velocity.y > 0) {
-			block.velocity.y -= GRAVITY$4 * .75 * dt;
-			block.velocity.y = Math.min(block.velocity.y, WALL_SLIDE_MAX_SPEED$1);
+	slideOnWall(body, dt) {
+		body.wallSliding = true;
+		if (this.vy > 0) {
+			this.vy -= GRAVITY$4 * .75 * dt;
+			this.vy = Math.min(this.vy, WALL_SLIDE_MAX_SPEED$1);
 		}
 		if (this.jumpBuffer > 0) {
 			this.facing = -this.facing;
 			this.wallBoost = WALLJUMP_BOOST_TIME;
-			block.velocity.y = -760;
+			this.vy = -760;
 			this.jumpBuffer = 0;
-			block.wallSliding = false;
-			block.wallJumping = true;
+			body.wallSliding = false;
+			body.wallJumping = true;
 		}
 	}
-	applyDirection(block) {
+	applyDirection(body) {
 		let speed = this.wallBoost > 0 ? WALLJUMP_VELOCITY : RUN_SPEED$1;
-		if (block.mudVmax >= 0 && this.boostTimer <= 0 && this.starTimer <= 0) speed = Math.min(speed, block.mudVmax);
+		if (body.mudVmax >= 0 && this.boostTimer <= 0 && this.starTimer <= 0) speed = Math.min(speed, body.mudVmax);
 		if (this.boostTimer > 0 || this.starTimer > 0) speed *= BOOST_MULT;
-		block.direction.dir = this.facing * speed;
+		body.dir = this.facing * speed;
 	}
 	save() {
 		return {
@@ -42534,6 +43055,7 @@ var Player$3 = class {
 			y: this.y,
 			vx: this.vx,
 			vy: this.vy,
+			carryVx: this.carryVx,
 			connected: this.connected,
 			facing: this.facing,
 			jumpBuffer: this.jumpBuffer,
@@ -42549,6 +43071,7 @@ var Player$3 = class {
 			checkpoint: this.checkpoint,
 			subCheckpoint: this.subCheckpoint,
 			hit: this.hit,
+			hitTimer: this.hitTimer,
 			lapsCompleted: this.lapsCompleted,
 			finished: this.finished,
 			finishRank: this.finishRank,
@@ -42562,6 +43085,7 @@ var Player$3 = class {
 		this.y = obj.y;
 		this.vx = obj.vx;
 		this.vy = obj.vy;
+		this.carryVx = obj.carryVx ?? 0;
 		this.connected = obj.connected;
 		this.facing = obj.facing === 0 ? 1 : obj.facing;
 		this.jumpBuffer = obj.jumpBuffer ?? 0;
@@ -42577,6 +43101,7 @@ var Player$3 = class {
 		this.checkpoint = obj.checkpoint ?? -1;
 		this.subCheckpoint = obj.subCheckpoint ?? -1;
 		this.hit = obj.hit ?? false;
+		this.hitTimer = obj.hitTimer ?? 0;
 		this.lapsCompleted = obj.lapsCompleted ?? 0;
 		this.finished = obj.finished ?? false;
 		this.finishRank = obj.finishRank ?? -1;
@@ -42629,6 +43154,14 @@ var ClientData$3 = class {
 	firstFrame = true;
 	html;
 	camera = new Camera$3();
+	/** Level editor: free camera replacing the follow camera, and no HUD. */
+	editorView = null;
+	/** Camera of the last drawn frame (world point at the screen center, zoom). */
+	drawnView = {
+		x: 0,
+		y: 0,
+		scale: Camera$3.SCALE
+	};
 	backdrop = new RallyBackdrop();
 	fx = new ParticleSystem();
 	lastLevel = -1;
@@ -42655,6 +43188,12 @@ var ClientData$3 = class {
 	rankPulse = 0;
 	lapPulse = 0;
 	banner = null;
+	/** Keyboard hints ("jump with SPACE", "use item with L"), hidden on touch screens. */
+	usesMobile = false;
+	jumpHintDone = false;
+	itemHintDone = false;
+	jumpHintAlpha = 1;
+	itemHintAlpha = 1;
 	/** One entry per player; null for anonymous players. */
 	constructor(names = []) {
 		this.names = names;
@@ -42696,6 +43235,25 @@ var ClientData$3 = class {
 			drawBanner(ctx, WIDTH$3, HEIGHT$2, this.banner.text, this.banner.sub, age, this.banner.duration, this.banner.colors);
 			if (age > this.banner.duration) this.banner = null;
 		}
+	}
+	/** Control hints at the bottom of the screen; each one fades out once its key is used. */
+	drawControlHints(ctx) {
+		const fade = Math.min(1, this.frameDelta * 4);
+		if (this.jumpHintDone) this.jumpHintAlpha = Math.max(0, this.jumpHintAlpha - fade);
+		if (this.itemHintDone) this.itemHintAlpha = Math.max(0, this.itemHintAlpha - fade);
+		if (this.usesMobile) return;
+		const hints = [];
+		if (this.jumpHintAlpha > 0) hints.push({
+			label: "Jump with",
+			key: "SPACE",
+			alpha: this.jumpHintAlpha
+		});
+		if (this.itemHintAlpha > 0) hints.push({
+			label: "Use item with",
+			key: "L",
+			alpha: this.itemHintAlpha
+		});
+		drawControlHints(ctx, WIDTH$3, HEIGHT$2, hints, this.visualTime);
 	}
 	showBanner(text, sub, colors, duration = 1.7) {
 		this.banner = {
@@ -43220,6 +43778,24 @@ function generateClientDom$3(unlockedSkins) {
 function getSkinIconPath(id) {
 	return window.IMG_ROOT_PATH + `/assets/games/rally/skins/${id}/icon.png`;
 }
+/**
+* Replicated hazard. Hazards have no Rapier body of their own: they are moved
+* through RallyPhysics queries, and their contacts with players are simple
+* rectangle overlaps (center coordinates).
+*/
+var Entity$1 = class {
+	kind;
+	entityId;
+	entitySize;
+	x = 0;
+	y = 0;
+	active = true;
+	constructor(kind, entityId, entitySize) {
+		this.kind = kind;
+		this.entityId = entityId;
+		this.entitySize = entitySize;
+	}
+};
 var Banana = class extends Entity$1 {
 	vx = 0;
 	vy = 0;
@@ -43227,7 +43803,7 @@ var Banana = class extends Entity$1 {
 	arming = 0;
 	grounded = false;
 	constructor(entityId) {
-		super("banana", entityId, -1, HAZARD_SIZE);
+		super("banana", entityId, HAZARD_SIZE);
 	}
 	load(data) {
 		this.x = data.x ?? 0;
@@ -43269,7 +43845,7 @@ var Shell$1 = class extends Entity$1 {
 	/** Red shell already used its single U-turn. */
 	turned = false;
 	constructor(entityId) {
-		super("shell", entityId, -1, HAZARD_SIZE);
+		super("shell", entityId, HAZARD_SIZE);
 	}
 	load(data) {
 		this.x = data.x ?? 0;
@@ -43324,7 +43900,7 @@ var Bomb$1 = class extends Entity$1 {
 	vy = 0;
 	owner = -1;
 	constructor(entityId) {
-		super("bomb", entityId, -1, HAZARD_SIZE);
+		super("bomb", entityId, HAZARD_SIZE);
 	}
 	load(data) {
 		this.x = data.x ?? 0;
@@ -43351,7 +43927,7 @@ var Explosion$1 = class extends Entity$1 {
 	radius = EXPLOSION_RADIUS;
 	itemKind = ITEM_BOMB$2;
 	constructor(entityId, itemKind = ITEM_BOMB$2) {
-		super("explosion", entityId, -1, 440);
+		super("explosion", entityId, 440);
 		this.itemKind = itemKind;
 	}
 	load(data) {
@@ -43371,9 +43947,6 @@ var Explosion$1 = class extends Entity$1 {
 		};
 	}
 };
-function isHazard(block) {
-	return block instanceof Banana || block instanceof Shell$1 || block instanceof Bomb$1 || block instanceof Explosion$1;
-}
 /**
 * Names of items. The HUD icon is `item-<name>` (items/ folder, no animation);
 * the world sprite is `<name>` (entities/ folder).
@@ -43474,13 +44047,21 @@ var GMRally = class GMRally extends GameMode {
 	blueShellPunishmentLap = 1;
 	/** Replicated PRNG state for item rolls, so client prediction draws the same item as the server. */
 	itemSeed = 0;
-	engine = null;
-	storage = { skins: [] };
+	/** Rapier world of the current level (null while Rapier's WASM is loading). */
+	physics = null;
+	physicsLevel = "";
+	/** Level edited in the level editor; replaces LEVELS[levelIndex] (levelIndex then only picks the theme). */
+	customLevel = null;
+	customRevision = 0;
+	/** Resolves once the physics world exists. */
+	engineReady;
 	isClient;
-	worldBuilt = false;
-	playerIds = [];
-	worldIds = [];
-	itemBoxEntityIds = [];
+	/** Local physical state of each player (never saved). */
+	bodies;
+	/** Client-only sprite animators, one per player. */
+	animators;
+	/** Live hazards, in creation order. */
+	hazards = [];
 	enemyColorRuleRegistered = false;
 	constructor(total, isClient, initialLevelIndex = 0) {
 		super();
@@ -43489,24 +44070,50 @@ var GMRally = class GMRally extends GameMode {
 		this.itemSeed = Math.floor(Math.random() * 4294967296) >>> 0;
 		this.isClient = isClient;
 		this.players = Array.from({ length: total }, () => new Player$3());
-		platformEngine.createPlatformerEngine(this.isClient, this.storage, this, {
-			x: 0,
-			y: GRAVITY$4
-		}).then((engine) => {
-			this.engine = engine;
-			this.buildWorldOnce();
+		this.bodies = this.players.map(() => new PlayerBody());
+		this.animators = isClient ? this.players.map(() => new RallyAnimator("player")) : [];
+		if (isRapierReady$2()) {
+			this.ensurePhysics();
+			this.engineReady = Promise.resolve();
+		} else this.engineReady = ensureRapier$2().then(() => {
+			this.ensurePhysics();
+		});
+	}
+	/** Build (or rebuild, after a level change) the Rapier world of the current level. */
+	ensurePhysics() {
+		if (!isRapierReady$2()) return null;
+		if (this.physics && this.physicsLevel === this.levelKey()) return this.physics;
+		this.physics?.dispose();
+		const level = this.currentLevel();
+		this.physics = new RallyPhysics(level.platforms, level.items, BOX_SIZE, this.levelTime);
+		this.physicsLevel = this.levelKey();
+		this.refreshBodies();
+		return this.physics;
+	}
+	/** Recompute the local contact state of every player from the shared state (after a load). */
+	refreshBodies() {
+		const physics = this.physics;
+		if (!physics) return;
+		physics.setTime(this.levelTime);
+		this.players.forEach((p, i) => {
+			const body = this.bodies[i];
+			body.touch = p.respawn > 0 ? NO_TOUCH : physics.touching(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY);
+			body.stunned = p.hit;
+			body.dir = p.hit || p.respawn > 0 ? 0 : p.facing * RUN_SPEED$1;
+			this.updateMud(i);
 		});
 	}
 	static async createServ(players, total, hasSkin) {
 		const { StartDataClient } = protocols$3.get();
 		const chosenVote = players.length > 0 ? readMapVote(players[Math.floor(Math.random() * players.length)].data) : -1;
 		const initialLevelIndex = chosenVote >= 0 && chosenVote < LEVELS$1.length ? chosenVote : Math.floor(Math.random() * LEVELS$1.length);
+		await ensureRapier$2();
 		const game = new GMRally(total, false, initialLevelIndex);
 		const level = game.currentLevel();
 		const start = firstCheckpointPosition(level);
 		for (const p of game.players) p.resetForLevel(start.x, start.y);
 		game.boxCooldowns = level.items.map(() => 0);
-		game.syncBlocksFromPlayers();
+		game.refreshBodies();
 		return {
 			game,
 			data: StartDataClient.encode({ selectedLevel: game.levelIndex + 1 }).finish()
@@ -43529,7 +44136,7 @@ var GMRally = class GMRally extends GameMode {
 		const start = firstCheckpointPosition(level);
 		game.players.forEach((p) => p.resetForLevel(start.x, start.y));
 		game.boxCooldowns = level.items.map(() => 0);
-		game.syncBlocksFromPlayers();
+		game.refreshBodies();
 		return {
 			game,
 			data: clientData,
@@ -43570,53 +44177,88 @@ var GMRally = class GMRally extends GameMode {
 		return Array.from({ length: count }, () => 0);
 	}
 	currentLevel() {
-		return LEVELS$1[normalizeLevelIndex(this.levelIndex)];
+		return this.customLevel ?? LEVELS$1[normalizeLevelIndex(this.levelIndex)];
 	}
-	/** Build the deterministic map and player bodies exactly once per game instance. */
-	buildWorldOnce() {
-		const engine = this.engine;
-		if (!engine || this.worldBuilt) return;
-		for (const def of this.currentLevel().platforms) {
-			const block = new PlatformBlock(def);
-			const sampled = samplePlatform(def, this.levelTime);
-			block.x = sampled.x;
-			block.y = sampled.y;
-			this.worldIds.push(engine.addBlock(block, "platform"));
-		}
-		for (const [i, p] of this.players.entries()) {
-			const block = new PlayerBlock(i);
-			block.x = p.x;
-			block.y = p.y;
-			block.velocity.x = p.vx;
-			block.velocity.y = p.vy;
-			this.playerIds.push(engine.addBlock(block, "player"));
-		}
-		this.worldBuilt = true;
-		this.syncBlocksFromPlayers();
-		this.syncEntityBlocks();
+	/** Identifies the level geometry, for the caches built from it. */
+	levelKey() {
+		return this.customLevel ? `custom:${this.customRevision}` : `level:${this.levelIndex}`;
 	}
-	/** Restore a snapshot into existing bodies; never remove/recreate the map. */
-	syncBlocksFromPlayers() {
-		if (!this.engine || !this.worldBuilt) return;
-		for (const [i, p] of this.players.entries()) {
-			const block = this.engine.getBlock(this.playerIds[i]);
-			if (!block) continue;
-			block.x = p.x;
-			block.y = p.y;
-			block.velocity.x = p.vx;
-			block.velocity.y = p.vy;
-			block.direction.dir = p.hit || p.respawn > 0 ? 0 : p.facing * RUN_SPEED$1;
-			block.stunned = p.hit;
-			block.active = p.respawn <= 0;
+	/** Hooks used by the level editor (draft/rallyEditor), never by a real match. */
+	static EDITOR = {
+		GRID_SIZE,
+		PLAYER_W: PLAYER_W$1,
+		PLAYER_H: PLAYER_H$1,
+		BOX_SIZE,
+		THEME_COUNT,
+		/** The game's levels, in grid space (as written in LEVELS). */
+		levels: () => LEVEL_SOURCES.map((level) => structuredClone(level)),
+		/** A one-player local game on a grid-space level. */
+		create: (source, theme) => {
+			const game = new GMRally(1, true, 0);
+			game.levelIndex = theme;
+			game.setEditorLevel(source);
+			const data = new ClientData$3([null]);
+			game.editorRestart(firstCheckpointPosition(game.currentLevel()));
+			return {
+				game,
+				data,
+				html: data.html
+			};
 		}
+	};
+	/** Replaces the level (grid space) while the game runs: everything in it keeps its state. */
+	setEditorLevel(source, theme = this.levelIndex) {
+		this.customLevel = prepareLevel(source);
+		this.customRevision++;
+		this.levelIndex = theme;
+		const items = this.customLevel.items.length;
+		this.boxCooldowns = Array.from({ length: items }, (_, i) => this.boxCooldowns[i] ?? 0);
+		const checkpoints = this.customLevel.checkpoints.length;
+		for (const p of this.players) {
+			if (p.checkpoint >= checkpoints) p.checkpoint = checkpoints - 1;
+			if (p.subCheckpoint >= this.customLevel.subCheckpoints.length) p.subCheckpoint = -1;
+		}
+		this.ensurePhysics();
 	}
-	getPlayerBlock(index) {
-		if (!this.engine || !this.worldBuilt) return null;
-		return this.engine.getBlock(this.playerIds[index]);
+	/**
+	* Restarts the test run with the player at (x, y) (world space, center):
+	* race clock, laps, items and hazards are reset. Progress starts at the
+	* last checkpoint whose left edge is behind the player.
+	*/
+	editorRestart(at) {
+		const level = this.currentLevel();
+		this.levelTime = 0;
+		this.phase = PHASE_RACING;
+		this.intermission = 0;
+		this.finishCount = 0;
+		this.hazards = [];
+		this.boxCooldowns = level.items.map(() => 0);
+		this.players.forEach((p) => {
+			p.resetForLevel(at.x, at.y);
+			let checkpoint = 0;
+			level.checkpoints.forEach((cp, i) => {
+				if (i < level.checkpoints.length - 1 && cp.x <= at.x) checkpoint = i;
+			});
+			p.checkpoint = level.checkpoints.length > 0 ? checkpoint : -1;
+		});
+		this.physics?.setTime(0);
+		this.refreshBodies();
+	}
+	/** World position of the player's feet, and whether the run is still going. */
+	editorPlayer() {
+		const p = this.players[0];
+		return {
+			x: p.x,
+			y: p.y,
+			vx: p.vx + p.carryVx,
+			vy: p.vy,
+			checkpoint: p.checkpoint,
+			laps: p.lapsCompleted,
+			done: this.phase === PHASE_DONE
+		};
 	}
 	getEntitiesOf(type) {
-		if (!this.engine) return [];
-		return [...this.engine.getBlocks()].map((entry) => entry.block).filter((block) => block instanceof type);
+		return this.hazards.filter((hazard) => hazard instanceof type);
 	}
 	getBananas() {
 		return this.getEntitiesOf(Banana);
@@ -43646,16 +44288,16 @@ var GMRally = class GMRally extends GameMode {
 	}
 	/** Contact state of a player's body, for client-side effects only. */
 	getPlayerSurface(playerIdx) {
-		const block = this.engine?.getBlock(this.playerIds[playerIdx]);
-		if (!block || !block.active) return {
+		const body = this.bodies[playerIdx];
+		if (!body || this.players[playerIdx].respawn > 0) return {
 			grounded: false,
 			mud: false,
 			wallSliding: false
 		};
 		return {
-			grounded: block.walker.onFloor(),
-			mud: block.mudContact,
-			wallSliding: block.wallSliding
+			grounded: body.onFloor(),
+			mud: body.mudContact,
+			wallSliding: body.wallSliding
 		};
 	}
 	/** Whole-race progress in [0, 1]: completed laps plus the position along the current lap. */
@@ -43670,35 +44312,176 @@ var GMRally = class GMRally extends GameMode {
 	}
 	/** Top of the highest platform under (x, y), or null. Used for contact shadows. */
 	floorBelow(x, y, maxDistance) {
-		if (!this.engine) return null;
-		let best = null;
-		for (const entry of this.engine.getBlocks()) {
-			if (!(entry.block instanceof PlatformBlock)) continue;
-			const b = entry.block;
-			const halfW = b.def.w / 2;
-			if (x < b.x - halfW || x > b.x + halfW) continue;
-			const top = b.y - b.def.h / 2;
-			if (top < y - 2 || top - y > maxDistance) continue;
-			if (best === null || top < best) best = top;
-		}
-		return best;
+		return this.physics?.groundBelow(x, y - 2, maxDistance + 2)?.top ?? null;
 	}
 	getHazard(entityId) {
-		if (!this.engine) return null;
-		for (const entry of this.engine.getBlocks()) if (isHazard(entry.block) && entry.block.entityId === entityId) return entry.block;
-		return null;
+		return this.hazards.find((hazard) => hazard.entityId === entityId) ?? null;
 	}
 	addHazard(hazard) {
-		if (this.engine) this.engine.addBlock(hazard, "entity");
+		this.hazards.push(hazard);
 	}
 	removeHazard(entityId) {
-		if (!this.engine) return;
-		for (const entry of this.engine.getBlocks()) if (isHazard(entry.block) && entry.block.entityId === entityId) {
-			this.engine.removeBlock(entry.id);
-			return;
+		const index = this.hazards.findIndex((hazard) => hazard.entityId === entityId);
+		if (index >= 0) {
+			this.hazards[index].active = false;
+			this.hazards.splice(index, 1);
 		}
 	}
-	beforePlayerStep(idx, block, dt) {
+	/** Mud under the feet of a player: no jumping on it, and a lower top speed unless boosted. */
+	updateMud(idx) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
+		const platforms = this.currentLevel().platforms;
+		body.mudContact = false;
+		body.mudVmax = -1;
+		for (const index of body.touch.floor) {
+			const mud = platforms[index]?.mud ?? -1;
+			if (mud < 0) continue;
+			body.mudContact = true;
+			if (p.boostTimer <= 0 && p.starTimer <= 0) body.mudVmax = body.mudVmax < 0 ? mud : Math.min(body.mudVmax, mud);
+		}
+	}
+	/**
+	* Players standing on a moving platform ride it. Called before the platforms
+	* move: the rider goes first (its carrier ignored), so it never sinks into it.
+	*/
+	carryPlayers(physics, from, to) {
+		const platforms = this.currentLevel().platforms;
+		this.players.forEach((p, i) => {
+			if (p.respawn > 0) return;
+			const carrier = this.bodies[i].touch.floor.find((index) => physics.isMoving(index));
+			if (carrier === void 0) return;
+			const a = samplePlatform(platforms[carrier], from);
+			const b = samplePlatform(platforms[carrier], to);
+			const moved = physics.move(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY, b.x - a.x, b.y - a.y, carrier);
+			p.x = moved.x;
+			p.y = moved.y - PLAYER_BODY_DY;
+		});
+	}
+	/** First moving platform under a body, or -1. */
+	movingFloor(physics, floor) {
+		return floor.find((index) => physics.isMoving(index)) ?? -1;
+	}
+	/**
+	* Hazards resting on a moving platform (dropped bananas, rolling shells,
+	* bombs) ride it too. Same timing as carryPlayers.
+	*/
+	carryHazards(physics, from, to) {
+		const platforms = this.currentLevel().platforms;
+		for (const hazard of this.hazards) {
+			if (!hazard.active || hazard instanceof Explosion$1) continue;
+			if (hazard instanceof Shell$1 && hazard.itemKind === ITEM_BLUE_SHELL$1) continue;
+			const carrier = this.movingFloor(physics, physics.touching(HAZARD_BODY, hazard.x, hazard.y).floor);
+			if (carrier < 0) continue;
+			const a = samplePlatform(platforms[carrier], from);
+			const b = samplePlatform(platforms[carrier], to);
+			const moved = physics.move(HAZARD_BODY, hazard.x, hazard.y, b.x - a.x, b.y - a.y, carrier);
+			hazard.x = moved.x;
+			hazard.y = moved.y;
+		}
+	}
+	/**
+	* Leaving a moving platform keeps its velocity (horizontal part in carryVx,
+	* vertical part straight into vy); landing on one makes the speed relative to it.
+	*/
+	transferPlatformMomentum(idx, left, landed) {
+		if (left === landed) return;
+		const p = this.players[idx];
+		const platforms = this.currentLevel().platforms;
+		if (left >= 0) {
+			const v = samplePlatform(platforms[left], this.levelTime);
+			p.carryVx += v.vx;
+			if (landed < 0) p.vy += v.vy;
+		}
+		if (landed >= 0) p.carryVx -= samplePlatform(platforms[landed], this.levelTime).vx;
+	}
+	/** One simulation step of a player: control, Rapier move, contacts, then race rules. */
+	stepPlayer(physics, idx, dt) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
+		if (p.respawn <= 0) p.vy += dt * GRAVITY$4;
+		this.beforePlayerStep(idx, dt);
+		if (p.respawn > 0) {
+			p.vx = 0;
+			p.vy = 0;
+			p.carryVx = 0;
+			body.touch = NO_TOUCH;
+			p.respawn = Math.max(0, p.respawn - dt);
+			return;
+		}
+		const free = physics.depenetrate(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY);
+		p.x = free.x;
+		p.y = free.y - PLAYER_BODY_DY;
+		const previousCarrier = this.movingFloor(physics, body.touch.floor);
+		p.vx = approachSpeed(p.vx, body.dir, dt);
+		const moved = physics.move(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY, (p.vx + p.carryVx) * dt, p.vy * dt);
+		p.x = moved.x;
+		p.y = moved.y - PLAYER_BODY_DY;
+		const touch = physics.touching(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY);
+		body.touch = touch;
+		if (touch.floor.length > 0 && p.vy > 0) p.vy = 0;
+		if (touch.ceiling.length > 0 && p.vy < 0) p.vy = 0;
+		if (touch.left.length > 0 && p.vx < 0) p.vx = 0;
+		if (touch.right.length > 0 && p.vx > 0) p.vx = 0;
+		if (touch.left.length > 0 && p.carryVx < 0) p.carryVx = 0;
+		if (touch.right.length > 0 && p.carryVx > 0) p.carryVx = 0;
+		this.transferPlatformMomentum(idx, previousCarrier, this.movingFloor(physics, touch.floor));
+		const carryDec = (touch.floor.length > 0 ? CARRY_GROUND_DEC$1 : CARRY_AIR_DEC$1) * dt;
+		p.carryVx = Math.sign(p.carryVx) * Math.max(0, Math.abs(p.carryVx) - carryDec);
+		this.bounceOnSprings(idx);
+		for (const box of physics.boxesTouching(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY)) this.openItemBox(box, idx);
+		this.touchHazards(idx);
+		this.afterPlayerStep(idx);
+	}
+	/** Springs launch whoever touches their top face, or runs into their side on the ground. */
+	bounceOnSprings(idx) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
+		const platforms = this.currentLevel().platforms;
+		const touch = body.touch;
+		const grounded = touch.floor.length > 0;
+		const feet = p.y + PLAYER_H$1 / 2;
+		const touched = /* @__PURE__ */ new Set([
+			...touch.floor,
+			...touch.left,
+			...touch.right,
+			...touch.ceiling
+		]);
+		for (const index of [...touched].sort((a, b) => a - b)) {
+			const def = platforms[index];
+			const strength = def.trampoline ?? -1;
+			if (strength < 0) continue;
+			if (def.skin === "horizontal-trampoline") p.vx = Math.sign(p.vx || body.dir || 1) * strength;
+			else {
+				if (!(feet <= this.physics.platformRect(index).y - def.h / 2 + TRAMPOLINE_TOP_TOLERANCE) && !grounded) continue;
+				p.vy = -strength;
+			}
+			this.endHit(idx);
+		}
+	}
+	/** Hazards touching a player (rectangle overlap). */
+	touchHazards(idx) {
+		const p = this.players[idx];
+		const playerRect = {
+			x: p.x,
+			y: p.y,
+			w: PLAYER_W$1,
+			h: PLAYER_H$1
+		};
+		for (const hazard of [...this.hazards]) {
+			if (!hazard.active || hazard instanceof Explosion$1) continue;
+			if (this.players[idx].respawn > 0) return;
+			const size = hazard.entitySize;
+			if (!overlapsCenter(playerRect, {
+				x: hazard.x,
+				y: hazard.y,
+				w: size,
+				h: size
+			})) continue;
+			this.touchHazard(hazard, idx);
+		}
+	}
+	beforePlayerStep(idx, dt) {
 		const p = this.players[idx];
 		if (p.pendingItem !== ITEM_NONE$1) {
 			p.itemRollTimer = Math.max(0, p.itemRollTimer - dt);
@@ -43709,78 +44492,45 @@ var GMRally = class GMRally extends GameMode {
 		}
 		if (p.itemQueued) {
 			p.itemQueued = false;
-			if (p.respawn <= 0 && !p.finished && !p.hit && p.itemRollTimer <= 0) this.useItem(idx, block);
+			if (p.respawn <= 0 && !p.finished && !p.hit && p.itemRollTimer <= 0) this.useItem(idx);
 		}
-		block.mudContact = false;
-		block.mudVmax = -1;
-		if (this.engine) for (const entry of this.engine.getBlocks()) {
-			if (!(entry.block instanceof PlatformBlock) || entry.block.mud < 0) continue;
-			const size = entry.block.getSize();
-			if (!overlapsCenter({
-				x: block.x,
-				y: block.y + PLAYER_H$1 / 2,
-				w: PLAYER_W$1,
-				h: 2
-			}, {
-				x: entry.block.x,
-				y: entry.block.y,
-				w: size.width,
-				h: size.height
-			})) continue;
-			block.mudContact = true;
-			if (p.boostTimer <= 0 && p.starTimer <= 0) block.mudVmax = block.mudVmax < 0 ? entry.block.mud : Math.min(block.mudVmax, entry.block.mud);
-		}
-		p.control(block, dt);
+		this.updateMud(idx);
+		p.control(this.bodies[idx], dt);
 	}
-	afterPlayerStep(idx, block, dt) {
+	afterPlayerStep(idx) {
 		const p = this.players[idx];
-		if (p.respawn > 0) {
-			block.x = p.x;
-			block.y = p.y;
-			block.velocity.x = 0;
-			block.velocity.y = 0;
-			p.vx = 0;
-			p.vy = 0;
-			p.respawn = Math.max(0, p.respawn - dt);
-			return;
-		}
-		p.x = block.x;
-		p.y = block.y;
-		p.vx = block.velocity.x;
-		p.vy = block.velocity.y;
-		if (p.hit && block.walker.onFloor() && block.velocity.y >= 0) {
+		const body = this.bodies[idx];
+		if (p.hit && p.hitTimer <= 0) p.hit = false;
+		if (p.hit && body.onFloor() && p.vy >= 0) {
 			p.hit = false;
-			block.velocity.x = 0;
-			block.velocity.y = 0;
-			block.direction.dir = 0;
 			p.vx = 0;
 			p.vy = 0;
+			body.dir = 0;
 		}
+		body.stunned = p.hit;
 		const level = this.currentLevel();
 		if (p.y > level.deathY) {
-			this.killPlayer(idx, p, block);
+			this.killPlayer(idx);
 			return;
 		}
 		if (p.finished) return;
-		if (this.updateCheckpoint(p, level)) this.completeLap(p, block);
+		if (this.updateCheckpoint(p, level)) this.completeLap(idx);
 	}
 	/**
-	* Falling in the void: the player is taken off the map (inactive) and parked on the
+	* Falling in the void: the player is taken off the map and parked on the
 	* respawn point; after RESPAWN_TIME seconds it is put back on the map right there.
 	*/
-	killPlayer(_idx, p, block) {
+	killPlayer(idx) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
 		const level = this.currentLevel();
 		const checkpoint = p.subCheckpoint >= 0 ? level.subCheckpoints[p.subCheckpoint] : p.checkpoint >= 0 ? level.checkpoints[p.checkpoint] : void 0;
 		const point = checkpoint ? checkpointRespawnPosition(checkpoint) : {
 			x: level.spawnX,
 			y: level.spawnY
 		};
-		block.x = point.x;
-		block.y = point.y;
-		block.velocity.x = 0;
-		block.velocity.y = 0;
-		block.direction.dir = 0;
-		block.active = false;
+		body.touch = NO_TOUCH;
+		body.dir = 0;
 		p.x = point.x;
 		p.y = point.y;
 		p.vx = 0;
@@ -43847,7 +44597,9 @@ var GMRally = class GMRally extends GameMode {
 		return false;
 	}
 	/** Count a lap when the player enters the last checkpoint and return them to the first. */
-	completeLap(p, block) {
+	completeLap(idx) {
+		const p = this.players[idx];
+		const body = this.bodies[idx];
 		const lapIndex = Math.min(p.lapsCompleted, 2);
 		const rank = this.players.reduce((count, player) => count + (player.lapFinishCounts[lapIndex] >= 0 ? 1 : 0), 0);
 		p.lapFinishCounts[lapIndex] = rank;
@@ -43856,11 +44608,12 @@ var GMRally = class GMRally extends GameMode {
 		p.points += RANK_POINTS[rank] ?? 0;
 		this.finishCount++;
 		const start = firstCheckpointPosition(this.currentLevel());
-		p.x = block.x = start.x;
-		p.y = block.y = start.y;
-		p.vx = block.velocity.x = 0;
-		p.vy = block.velocity.y = 0;
-		block.direction.dir = 0;
+		p.x = start.x;
+		p.y = start.y;
+		p.vx = 0;
+		p.vy = 0;
+		body.dir = 0;
+		body.touch = this.physics?.touching(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY) ?? NO_TOUCH;
 		p.facing = 1;
 		p.checkpoint = 0;
 		p.subCheckpoint = -1;
@@ -43871,68 +44624,42 @@ var GMRally = class GMRally extends GameMode {
 			p.finalRanking = rank;
 		}
 	}
-	/** Item-box collection is triggered by Entity.detectCollision inside the engine. */
-	handleEntityContact(entity, playerIndex) {
-		if (!entity.active) return;
+	/** A player overlaps an item box: it gets a random item, unless it already holds one. */
+	openItemBox(boxIndex, playerIndex) {
 		const player = this.players[playerIndex];
 		if (!player || player.finished || player.respawn > 0) return;
-		if (entity.kind === "item-box") {
-			const boxIndex = entity.sourceIndex;
-			if (boxIndex < 0 || boxIndex >= this.boxCooldowns.length || this.boxCooldowns[boxIndex] > 0) return;
-			if (player.item !== ITEM_NONE$1 || player.pendingItem !== ITEM_NONE$1 || player.itemRollTimer > 0) return;
-			const leaderIndex = this.findRaceLeader();
-			const leaderLap = leaderIndex >= 0 ? this.players[leaderIndex].lapsCompleted : -1;
-			if (leaderIndex !== playerIndex && leaderLap >= this.blueShellPunishmentLap && !this.isBlueShellInPlay()) {
-				this.blueShellPunishmentLap = leaderLap + 1;
-				player.pendingItem = ITEM_BLUE_SHELL$1;
-			} else player.pendingItem = this.rollItem(playerIndex);
-			player.itemRollTimer = ITEM_ROLL_TIME;
-			this.boxCooldowns[boxIndex] = BOX_RESPAWN;
-			entity.active = false;
-			return;
-		}
-		if (entity.kind === "explosion") return;
-		const hazard = this.getHazard(entity.entityId);
+		if (boxIndex < 0 || boxIndex >= this.boxCooldowns.length || this.boxCooldowns[boxIndex] > 0) return;
+		if (player.item !== ITEM_NONE$1 || player.pendingItem !== ITEM_NONE$1 || player.itemRollTimer > 0) return;
+		const leaderIndex = this.findRaceLeader();
+		const leaderLap = leaderIndex >= 0 ? this.players[leaderIndex].lapsCompleted : -1;
+		if (leaderIndex !== playerIndex && leaderLap >= this.blueShellPunishmentLap && !this.isBlueShellInPlay()) {
+			this.blueShellPunishmentLap = leaderLap + 1;
+			player.pendingItem = ITEM_BLUE_SHELL$1;
+		} else player.pendingItem = this.rollItem(playerIndex);
+		player.itemRollTimer = ITEM_ROLL_TIME;
+		this.boxCooldowns[boxIndex] = BOX_RESPAWN;
+	}
+	/** A hazard touches a player. */
+	touchHazard(hazard, playerIndex) {
+		if (!hazard.active) return;
+		const player = this.players[playerIndex];
+		if (!player || player.finished || player.respawn > 0) return;
 		if (hazard instanceof Banana) {
 			if (!hazard.grounded && playerIndex === hazard.owner) return;
-			this.hitPlayer(playerIndex);
+			this.hitPlayer(playerIndex, HIT_JUMP, hazard.owner);
 			this.removeHazard(hazard.entityId);
 		} else if (hazard instanceof Bomb$1) {
 			if (playerIndex === hazard.owner) return;
 			this.explodeBomb(hazard);
 		} else if (hazard instanceof BlueShell) {
-			if (playerIndex !== this.findRaceLeader()) return;
-			this.explodeAt(hazard.x, hazard.y, ITEM_BLUE_SHELL$1);
+			if (playerIndex !== this.blueShellTarget()) return;
+			this.explodeAt(hazard.x, hazard.y, ITEM_BLUE_SHELL$1, -1, hazard.owner);
 			this.removeHazard(hazard.entityId);
 		} else if (hazard instanceof Shell$1) {
 			if (hazard instanceof RedShell && playerIndex === hazard.owner) return;
-			this.hitPlayer(playerIndex);
+			this.hitPlayer(playerIndex, HIT_JUMP, hazard.owner);
 			this.removeHazard(hazard.entityId);
 		}
-	}
-	/** Keep query-only Entity blocks aligned with snapshot-backed state. */
-	syncEntityBlocks() {
-		const engine = this.engine;
-		if (!engine || !this.worldBuilt) return;
-		const level = this.currentLevel();
-		for (const [i, def] of level.items.entries()) {
-			let id = this.itemBoxEntityIds[i];
-			let box = id === void 0 ? null : engine.getBlock(id);
-			if (!(box instanceof Entity$1)) {
-				box = new Entity$1("item-box", -(i + 1), i, BOX_SIZE);
-				id = engine.addBlock(box, "entity");
-				this.itemBoxEntityIds[i] = id;
-			}
-			box.x = def.x;
-			box.y = def.y;
-			box.active = (this.boxCooldowns[i] ?? 0) <= 0;
-		}
-		for (const hazard of [
-			...this.getBananas(),
-			...this.getShells(),
-			...this.getBombs(),
-			...this.getExplosions()
-		]) hazard.active = true;
 	}
 	/** True when a blue shell is held, being rolled, or already flying: only one may exist at a time. */
 	isBlueShellInPlay() {
@@ -44042,15 +44769,27 @@ var GMRally = class GMRally extends GameMode {
 		t ^= t + Math.imul(t ^ t >>> 7, t | 61);
 		return ((t ^ t >>> 14) >>> 0) / 4294967296;
 	}
-	useItem(idx, _block) {
+	/**
+	* Where a projectile thrown `offset` pixels in front of a player appears:
+	* swept from the player's center, so it never starts inside a wall.
+	*/
+	spawnPoint(player, offset) {
+		const toX = player.x + offset;
+		return this.physics?.sweep(HAZARD_BODY, player.x, player.y, toX, player.y) ?? {
+			x: toX,
+			y: player.y
+		};
+	}
+	useItem(idx) {
 		const p = this.players[idx];
 		const held = p.item;
 		if (held === ITEM_NONE$1) return;
 		switch (held) {
 			case ITEM_BANANA$1:
 				const banana = new Banana(this.nextEntityId++);
-				banana.x = p.x + p.facing * (PLAYER_W$1 * .8);
-				banana.y = p.y;
+				const at = this.spawnPoint(p, p.facing * (PLAYER_W$1 * .8));
+				banana.x = at.x;
+				banana.y = at.y;
 				banana.vx = p.vx + p.facing * BANANA_SPEED;
 				banana.vy = p.vy + BANANA_JUMP;
 				banana.owner = idx;
@@ -44078,8 +44817,9 @@ var GMRally = class GMRally extends GameMode {
 	/** Throw a bomb from in front of the player; it detonates on landing or on any player. */
 	spawnBomb(player, owner) {
 		const bomb = new Bomb$1(this.nextEntityId++);
-		bomb.x = player.x + player.facing * SPAWN_FRONT_OFFSET;
-		bomb.y = player.y;
+		const at = this.spawnPoint(player, player.facing * SPAWN_FRONT_OFFSET);
+		bomb.x = at.x;
+		bomb.y = at.y;
 		bomb.vx = player.vx + player.facing * BOMB_SPEED;
 		bomb.vy = player.vy + BOMB_JUMP;
 		bomb.owner = owner;
@@ -44089,8 +44829,12 @@ var GMRally = class GMRally extends GameMode {
 	spawnShell(kind, player, owner) {
 		const direction = player.facing < 0 ? -1 : 1;
 		const shell = kind === ITEM_RED_SHELL$1 ? new RedShell(this.nextEntityId++) : kind === ITEM_BLUE_SHELL$1 ? new BlueShell(this.nextEntityId++) : new GreenShell(this.nextEntityId++);
-		shell.x = player.x + direction * SPAWN_FRONT_OFFSET;
-		shell.y = player.y;
+		const at = kind === ITEM_BLUE_SHELL$1 ? {
+			x: player.x + direction * SPAWN_FRONT_OFFSET,
+			y: player.y
+		} : this.spawnPoint(player, direction * SPAWN_FRONT_OFFSET);
+		shell.x = at.x;
+		shell.y = at.y;
 		shell.vx = (kind === ITEM_BLUE_SHELL$1 ? BLUE_SHELL_SPEED : SHELL_SPEED$1) * direction;
 		shell.vy = kind === ITEM_BLUE_SHELL$1 ? player.vy - BLUE_SHELL_JUMP : 0;
 		shell.owner = owner;
@@ -44116,7 +44860,11 @@ var GMRally = class GMRally extends GameMode {
 	findRaceLeader() {
 		return this.getRaceRanking()[0] ?? -1;
 	}
-	/** Called by Entity.detectCollision when a banana touches a platform. */
+	/** The blue shell hunts the best-ranked player still racing (finished players are safe). */
+	blueShellTarget() {
+		return this.getRaceRanking().find((i) => !this.players[i].finished && this.players[i].connected) ?? -1;
+	}
+	/** A thrown banana that reaches the ground stays there. */
 	landBanana(id) {
 		const banana = this.getHazard(id);
 		if (!(banana instanceof Banana) || banana.grounded) return;
@@ -44128,11 +44876,11 @@ var GMRally = class GMRally extends GameMode {
 	}
 	/** Detonate a bomb: it is replaced by an Explosion. */
 	explodeBomb(bomb) {
-		this.explodeAt(bomb.x, bomb.y, ITEM_BOMB$2, bomb.owner);
+		this.explodeAt(bomb.x, bomb.y, ITEM_BOMB$2, bomb.owner, bomb.owner);
 		this.removeHazard(bomb.entityId);
 	}
 	/** Spawn an Explosion; it damages every player (thrower included) whose body is within its radius. */
-	explodeAt(x, y, itemKind = ITEM_BOMB$2, excludedPlayer = -1) {
+	explodeAt(x, y, itemKind = ITEM_BOMB$2, excludedPlayer = -1, attacker = -1) {
 		const explosion = new Explosion$1(this.nextEntityId++, itemKind);
 		explosion.x = x;
 		explosion.y = y;
@@ -44143,84 +44891,83 @@ var GMRally = class GMRally extends GameMode {
 			const dy = Math.max(0, Math.abs(player.y - y) - PLAYER_H$1 / 2);
 			if (Math.hypot(dx, dy) <= explosion.radius) {
 				const strongLaunch = itemKind === ITEM_BLUE_SHELL$1 || itemKind === ITEM_BOMB$2;
-				this.hitPlayer(i, strongLaunch ? 1050 : HIT_JUMP);
+				this.hitPlayer(i, strongLaunch ? 1050 : HIT_JUMP, attacker);
 			}
 		}
 	}
-	hitPlayer(targetIndex, upwardImpulse = HIT_JUMP) {
+	/** `attacker` is the player whose item caused the hit (-1 = none); only used for its cheer. */
+	hitPlayer(targetIndex, upwardImpulse = HIT_JUMP, attacker = -1) {
 		const target = this.players[targetIndex];
 		if (!target || target.finished || target.hit || target.starTimer > 0) return false;
-		const block = this.getPlayerBlock(targetIndex);
-		if (!block) return false;
+		const body = this.bodies[targetIndex];
 		target.hit = true;
+		target.hitTimer = HIT_MAX_TIME;
 		target.jumpBuffer = 0;
 		target.itemQueued = false;
-		block.velocity.x = -target.facing * HIT_KNOCKBACK;
-		block.velocity.y = -upwardImpulse;
-		block.direction.dir = 0;
-		block.stunned = true;
-		target.vx = block.velocity.x;
-		target.vy = block.velocity.y;
+		target.vx = -target.facing * HIT_KNOCKBACK;
+		target.vy = -upwardImpulse;
+		body.dir = 0;
+		body.stunned = true;
+		if (attacker >= 0 && attacker !== targetIndex && this.bodies[attacker]) this.bodies[attacker].hitsLanded++;
 		return true;
 	}
-	getPlatformRects() {
-		if (!this.engine) return [];
-		const rects = [];
-		for (const entry of this.engine.getBlocks()) {
-			if (entry.category !== "platform") continue;
-			const size = entry.block.getSize();
-			rects.push({
-				x: entry.block.x,
-				y: entry.block.y,
-				w: size.width,
-				h: size.height
-			});
-		}
-		return rects;
+	/** Called by springs: the player gets control back, keeping the launch impulse. */
+	endHit(playerIndex) {
+		const p = this.players[playerIndex];
+		if (!p || !p.hit) return;
+		p.hit = false;
+		p.hitTimer = 0;
+		this.bodies[playerIndex].stunned = false;
 	}
-	hazardIsSupported(hazard, size, platforms) {
-		const bottom = hazard.y + size / 2;
-		return platforms.some((platform) => Math.abs(bottom - (platform.y - platform.h / 2)) <= 2.5 && Math.abs(hazard.x - platform.x) * 2 < platform.w + size * .82);
+	/** Is a hazard resting on a platform? */
+	hazardIsSupported(physics, hazard) {
+		return physics.touching(HAZARD_BODY, hazard.x, hazard.y).floor.length > 0;
 	}
-	/** Axis-separated platform collision for falling items and rolling shells. */
-	moveProjectile(hazard, dt, platforms, bounceAtWall, canNeverReverse, slideDownWalls = false) {
+	/**
+	* Gravity, then a Rapier move through the platforms for falling items and
+	* rolling shells. Walls stop, bounce or (red shells) make the hazard jump.
+	*/
+	moveProjectile(physics, hazard, dt, bounceAtWall, canNeverReverse, slideDownWalls = false, springs = false) {
 		let hitWall = false;
 		let hitCeiling = false;
 		hazard.vy = Math.min(hazard.vy + GRAVITY$4 * dt, 1250);
-		hazard.x += hazard.vx * dt;
-		for (const platform of platforms) {
-			if (!overlapsCenter({
-				x: hazard.x,
-				y: hazard.y,
-				w: HAZARD_SIZE,
-				h: HAZARD_SIZE
-			}, platform)) continue;
-			if (hazard.vx > 0) hazard.x = platform.x - platform.w / 2 - HAZARD_SIZE / 2;
-			else if (hazard.vx < 0) hazard.x = platform.x + platform.w / 2 + HAZARD_SIZE / 2;
+		const moved = physics.move(HAZARD_BODY, hazard.x, hazard.y, hazard.vx * dt, hazard.vy * dt);
+		hazard.x = moved.x;
+		hazard.y = moved.y;
+		const touch = physics.touching(HAZARD_BODY, hazard.x, hazard.y);
+		const walls = hazard.vx > 0 ? touch.right : hazard.vx < 0 ? touch.left : [];
+		if (walls.length > 0) {
 			hitWall = true;
 			if (canNeverReverse && slideDownWalls) {} else if (canNeverReverse) {
-				const obstacleTop = platform.y - platform.h / 2;
+				const obstacleTop = Math.min(...walls.map((index) => {
+					const rect = physics.platformRect(index);
+					return rect.y - rect.h / 2;
+				}));
 				const requiredRise = Math.max(0, hazard.y - (obstacleTop - HAZARD_SIZE / 2) + 28);
 				const wallJump = Math.sqrt(2 * GRAVITY$4 * requiredRise);
 				hazard.vy = Math.min(hazard.vy, -Math.max(SHELL_JUMP_VELOCITY, wallJump));
 			} else if (bounceAtWall) hazard.vx = -hazard.vx * .88;
 			else hazard.vx = 0;
 		}
-		hazard.y += hazard.vy * dt;
-		for (const platform of platforms) {
-			if (!overlapsCenter({
-				x: hazard.x,
-				y: hazard.y,
-				w: HAZARD_SIZE,
-				h: HAZARD_SIZE
-			}, platform)) continue;
-			if (hazard.vy >= 0) {
-				hazard.y = platform.y - platform.h / 2 - HAZARD_SIZE / 2;
-				hazard.vy = 0;
-			} else {
-				hazard.y = platform.y + platform.h / 2 + HAZARD_SIZE / 2;
-				hazard.vy = 80;
-				hitCeiling = true;
+		if (touch.floor.length > 0 && hazard.vy >= 0) hazard.vy = 0;
+		if (touch.ceiling.length > 0 && hazard.vy < 0) {
+			hazard.vy = 80;
+			hitCeiling = true;
+		}
+		if (springs) {
+			const platforms = this.currentLevel().platforms;
+			const touched = /* @__PURE__ */ new Set([
+				...touch.floor,
+				...touch.left,
+				...touch.right,
+				...touch.ceiling
+			]);
+			for (const index of [...touched].sort((a, b) => a - b)) {
+				const def = platforms[index];
+				const strength = def.trampoline ?? -1;
+				if (strength < 0) continue;
+				if (def.skin === "horizontal-trampoline") hazard.vx = Math.sign(hazard.vx || 1) * strength;
+				else hazard.vy = -strength;
 			}
 		}
 		return {
@@ -44229,15 +44976,8 @@ var GMRally = class GMRally extends GameMode {
 		};
 	}
 	/** Top of the highest platform under (x, fromY - 4) within `depth` pixels, or null. */
-	groundTopAt(x, fromY, depth, platforms) {
-		let best = null;
-		for (const platform of platforms) {
-			if (Math.abs(x - platform.x) * 2 > platform.w) continue;
-			const top = platform.y - platform.h / 2;
-			if (top < fromY - 4 || top > fromY + depth) continue;
-			if (best === null || top < best) best = top;
-		}
-		return best;
+	groundTopAt(physics, x, fromY, depth) {
+		return physics.groundBelow(x, fromY - 4, depth + 4)?.top ?? null;
 	}
 	/** Distance the shell still has to travel to reach `player`, following the lap wrap when going right. */
 	redShellForwardDistance(shell, player, direction) {
@@ -44255,7 +44995,7 @@ var GMRally = class GMRally extends GameMode {
 	* and uses jumps to climb toward it, cross gaps and clear bananas.
 	* Returns true when an airborne shell should slide down walls rather than climb them.
 	*/
-	steerRedShell(shell, dt, platforms) {
+	steerRedShell(physics, shell, dt) {
 		let direction = shell.vx < 0 ? -1 : 1;
 		const isValid = (index) => {
 			const player = this.players[index];
@@ -44298,7 +45038,7 @@ var GMRally = class GMRally extends GameMode {
 		const targetFeet = target ? target.y + PLAYER_H$1 / 2 : 0;
 		const targetIsAbove = hasTarget && targetFeet < bottom - GRID_SIZE / 2;
 		const targetIsBelow = hasTarget && targetFeet > bottom + GRID_SIZE;
-		if (!this.hazardIsSupported(shell, HAZARD_SIZE, platforms)) {
+		if (!this.hazardIsSupported(physics, shell)) {
 			if (target && hasTarget && forwardDx < RED_SHELL_AIR_RANGE) {
 				const time = Math.max(.05, forwardDx / Math.max(1, nextSpeed));
 				const desiredVy = (target.y + target.vy * time - shell.y) / time;
@@ -44343,11 +45083,11 @@ var GMRally = class GMRally extends GameMode {
 			}
 		}
 		const probe = front + direction * lookahead;
-		if (this.groundTopAt(probe, bottom, 192, platforms) !== null) return false;
+		if (this.groundTopAt(physics, probe, bottom, 192) !== null) return false;
 		if (targetIsBelow) return false;
 		const step = GRID_SIZE / 4;
 		for (let distance = lookahead + step; distance <= 640; distance += step) {
-			const landing = this.groundTopAt(front + direction * distance, bottom - 192, 384, platforms);
+			const landing = this.groundTopAt(physics, front + direction * distance, bottom - 192, 384);
 			if (landing === null) continue;
 			const flightTime = (distance + HAZARD_SIZE) / Math.max(1, nextSpeed);
 			const drop = landing - bottom;
@@ -44358,15 +45098,21 @@ var GMRally = class GMRally extends GameMode {
 		return false;
 	}
 	/** Update authoritative hazards, projectile guidance, and explosion lifetimes. */
-	updateHazards(dt) {
+	updateHazards(physics, dt) {
 		const level = this.currentLevel();
-		const platforms = this.getPlatformRects();
 		for (const banana of this.getBananas()) {
 			banana.arming = Math.max(0, banana.arming - dt);
 			if (!banana.grounded) {
-				this.moveProjectile(banana, dt, platforms, true, false);
-				if (this.hazardIsSupported(banana, HAZARD_SIZE, platforms)) this.landBanana(banana.entityId);
+				this.moveProjectile(physics, banana, dt, true, false);
+				if (this.hazardIsSupported(physics, banana)) this.landBanana(banana.entityId);
 				if (banana.x > level.finishX) banana.x = level.spawnX;
+				if (banana.y > level.deathY) {
+					this.removeHazard(banana.entityId);
+					continue;
+				}
+			} else if (!this.hazardIsSupported(physics, banana)) {
+				banana.grounded = false;
+				banana.owner = -1;
 			} else {
 				banana.vx = 0;
 				banana.vy = 0;
@@ -44377,15 +45123,24 @@ var GMRally = class GMRally extends GameMode {
 			if (explosion.remaining <= 0) this.removeHazard(explosion.entityId);
 		}
 		for (const bomb of this.getBombs()) {
-			this.moveProjectile(bomb, dt, platforms, true, false);
-			if (this.hazardIsSupported(bomb, HAZARD_SIZE, platforms)) this.explodeBomb(bomb);
+			if (!bomb.active) continue;
+			this.moveProjectile(physics, bomb, dt, true, false);
+			if (bomb.y > level.deathY) {
+				this.removeHazard(bomb.entityId);
+				continue;
+			}
+			if (this.hazardIsSupported(physics, bomb)) this.explodeBomb(bomb);
 		}
 		const liveShells = [];
 		for (const shell of this.getShells()) {
 			if (shell.itemKind === ITEM_BLUE_SHELL$1) {
-				const leaderIndex = this.findRaceLeader();
+				const leaderIndex = this.blueShellTarget();
 				const target = leaderIndex >= 0 ? this.players[leaderIndex] : void 0;
-				if (target && !target.finished) {
+				if (!target) {
+					this.removeHazard(shell.entityId);
+					continue;
+				}
+				{
 					const desiredVy = (target.y - shell.y) * 2.2;
 					const maxDelta = BLUE_SHELL_VERTICAL_ACCEL * dt;
 					shell.vy += Math.max(-maxDelta, Math.min(maxDelta, desiredVy - shell.vy));
@@ -44401,10 +45156,10 @@ var GMRally = class GMRally extends GameMode {
 				shell.vy = Math.max(-1500, Math.min(BLUE_SHELL_VY_MAX, shell.vy));
 				shell.y += shell.vy * dt;
 			} else {
-				const slideDownWalls = shell.itemKind === ITEM_RED_SHELL$1 && this.steerRedShell(shell, dt, platforms);
-				const contact = this.moveProjectile(shell, dt, platforms, shell.itemKind === ITEM_GREEN_SHELL$1, shell.itemKind === ITEM_RED_SHELL$1, slideDownWalls);
+				const slideDownWalls = shell.itemKind === ITEM_RED_SHELL$1 && this.steerRedShell(physics, shell, dt);
+				const contact = this.moveProjectile(physics, shell, dt, shell.itemKind === ITEM_GREEN_SHELL$1, shell.itemKind === ITEM_RED_SHELL$1, slideDownWalls, true);
 				if (shell.itemKind === ITEM_RED_SHELL$1 && contact.hitWall && contact.hitCeiling) {
-					if (this.hazardIsSupported(shell, HAZARD_SIZE, platforms)) {
+					if (this.hazardIsSupported(physics, shell)) {
 						this.removeHazard(shell.entityId);
 						continue;
 					}
@@ -44414,7 +45169,7 @@ var GMRally = class GMRally extends GameMode {
 					shell.vx = (shell.vx < 0 ? -1 : 1) * Math.max(VX_MIN, Math.min(VX_MAX, Math.abs(shell.vx)));
 					const target = shell.target >= 0 ? this.players[shell.target] : void 0;
 					if (target && shell.target !== shell.owner && target.connected && !target.finished && target.respawn <= 0 && Math.abs(target.x - shell.x) * 2 < 106 && Math.abs(target.y - shell.y) * 2 < 122) {
-						this.hitPlayer(shell.target);
+						this.hitPlayer(shell.target, HIT_JUMP, shell.owner);
 						this.removeHazard(shell.entityId);
 						continue;
 					}
@@ -44481,19 +45236,23 @@ var GMRally = class GMRally extends GameMode {
 		for (const id of brokenBananas) this.removeHazard(id);
 	}
 	run(dt, produceFinish, _rng) {
-		if (!this.engine) return null;
-		if (this.phase === PHASE_RACING) this.runRacing(dt);
+		const physics = this.ensurePhysics();
+		if (!physics) return null;
+		if (this.phase === PHASE_RACING) this.runRacing(physics, dt);
 		if (produceFinish && this.phase === PHASE_DONE) return this.produceFinish();
 		return null;
 	}
-	runRacing(dt) {
+	runRacing(physics, dt) {
+		const previousTime = this.levelTime;
 		this.levelTime += dt;
 		this.cloudStep = (this.cloudStep + dt) % CLOUD_CYCLE;
 		this.boxCooldowns = this.boxCooldowns.map((c) => Math.max(0, c - dt));
-		this.syncEntityBlocks();
-		this.engine.update(dt);
-		this.updateHazards(dt);
-		this.syncEntityBlocks();
+		this.carryPlayers(physics, previousTime, this.levelTime);
+		this.carryHazards(physics, previousTime, this.levelTime);
+		physics.setTime(this.levelTime);
+		for (let i = 0; i < this.players.length; i++) this.stepPlayer(physics, i, dt);
+		if (this.isClient) this.players.forEach((p, i) => this.animators[i].frame(p, this.bodies[i], dt));
+		this.updateHazards(physics, dt);
 		if (this.intermission <= 0 && this.players.some((p) => p.finished)) this.intermission = this.levelTime + FINISH_GRACE_TIME;
 		const graceExpired = this.intermission > 0 && this.levelTime >= this.intermission;
 		const everyoneDone = this.players.every((p) => p.finished || !p.connected);
@@ -44512,8 +45271,15 @@ var GMRally = class GMRally extends GameMode {
 	}
 	collectInputs(keyboard, _mouse, mobile, _data) {
 		const inputs = [];
-		const jump = keyboard.first("jump") || mobile !== null && mobile.first("jump");
-		const item = keyboard.first("right") || mobile !== null && mobile.first("item");
+		const jumpKey = keyboard.first("jump");
+		const itemKey = keyboard.first("useItem");
+		const jump = jumpKey || mobile !== null && mobile.first("jump");
+		const item = itemKey || mobile !== null && mobile.first("item");
+		if (_data instanceof ClientData$3) {
+			_data.usesMobile = mobile !== null;
+			if (jumpKey) _data.jumpHintDone = true;
+			if (itemKey) _data.itemHintDone = true;
+		}
 		if (jump) inputs.push({
 			action: "jump",
 			jump: {}
@@ -44531,16 +45297,26 @@ var GMRally = class GMRally extends GameMode {
 		if (data.firstFrame) data.firstFrame = false;
 		data.update(this, playerIdx);
 		const level = this.currentLevel();
-		const cam = data.camera.getCoords();
+		const editor = data.editorView;
+		const cam = editor ?? data.camera.getCoords();
+		const scale = editor?.scale ?? Camera$3.SCALE;
+		data.drawnView = {
+			x: cam.x,
+			y: cam.y,
+			scale
+		};
 		const groundRef = firstCheckpointPosition(level).y;
 		data.backdrop.draw(ctx, WIDTH$3, HEIGHT$2, this.levelIndex, cam.x, cam.y, groundRef, this.cloudStep);
-		const shake = data.getShake();
+		const shake = editor ? {
+			x: 0,
+			y: 0
+		} : data.getShake();
 		ctx.save();
 		ctx.translate(WIDTH$3 / 2 + shake.x, HEIGHT$2 / 2 + shake.y);
-		ctx.scale(Camera$3.SCALE, Camera$3.SCALE);
+		ctx.scale(scale, scale);
 		ctx.translate(-cam.x, -cam.y);
-		const halfViewW = WIDTH$3 / 2 / Camera$3.SCALE + 64;
-		const halfViewH = HEIGHT$2 / 2 / Camera$3.SCALE + 64;
+		const halfViewW = WIDTH$3 / 2 / scale + 64;
+		const halfViewH = HEIGHT$2 / 2 / scale + 64;
 		const view = {
 			left: cam.x - halfViewW,
 			right: cam.x + halfViewW,
@@ -44554,13 +45330,15 @@ var GMRally = class GMRally extends GameMode {
 		data.drawParticles(ctx);
 		ctx.restore();
 		const local = this.players[playerIdx];
-		drawSpeedLines(ctx, WIDTH$3, HEIGHT$2, local.respawn <= 0 ? Math.max(Math.min(1, local.boostTimer * 2), local.starTimer > 0 ? .7 : 0) : 0, local.facing, data.visualTime);
+		drawSpeedLines(ctx, WIDTH$3, HEIGHT$2, local.respawn <= 0 && local.starTimer <= 0 ? Math.min(1, local.boostTimer * 2) : 0, local.facing, data.visualTime);
 		data.backdrop.drawCloudShade(ctx, WIDTH$3, HEIGHT$2, sunOcclusion(this.levelIndex, this.cloudStep));
 		data.backdrop.drawVignette(ctx, WIDTH$3, HEIGHT$2);
+		if (editor) return;
 		data.drawHud(ctx, this, playerIdx);
 		data.drawItemRoulette(ctx, this, playerIdx, imageLoader);
 		data.drawRacePosition(ctx, this, playerIdx);
 		data.drawFinishStandings(ctx, this, playerIdx);
+		data.drawControlHints(ctx);
 	}
 	drawDebugCheckpoints(ctx, playerIdx) {
 		if (!window.DEBUG) return;
@@ -44598,7 +45376,7 @@ var GMRally = class GMRally extends GameMode {
 	groundShadeCache = null;
 	/** Shade map of the current level's static ground, built once per level. */
 	getGroundShadeMap() {
-		if (this.groundShadeCache?.level === this.levelIndex) return this.groundShadeCache.map;
+		if (this.groundShadeCache?.level === this.levelKey()) return this.groundShadeCache.map;
 		const ground = this.currentLevel().platforms.filter((p) => !p.move && ((p.skin ?? "grass") === "grass" || p.skin === "mud")).map((p) => ({
 			left: p.x - p.w / 2,
 			top: p.y - p.h / 2,
@@ -44607,7 +45385,7 @@ var GMRally = class GMRally extends GameMode {
 		}));
 		const map = ground.length > 0 ? new GroundShadeMap(ground, GRID_SIZE) : null;
 		this.groundShadeCache = {
-			level: this.levelIndex,
+			level: this.levelKey(),
 			map
 		};
 		return map;
@@ -44615,7 +45393,6 @@ var GMRally = class GMRally extends GameMode {
 	/** Platforms, item boxes and finish line. */
 	drawLevel(ctx, imageLoader, data, view) {
 		const level = this.currentLevel();
-		const engine = this.engine;
 		const time = data.visualTime;
 		{
 			const flagHeight = 1200;
@@ -44624,24 +45401,23 @@ var GMRally = class GMRally extends GameMode {
 			if (level.finishX > view.left - 400 && level.finishX < view.right + 400) drawFinishLine(ctx, level.finishX, groundY, flagHeight, time);
 		}
 		const platforms = [];
-		if (engine) for (const entry of engine.getBlocks()) {
-			if (!(entry.block instanceof PlatformBlock)) continue;
-			const b = entry.block;
-			const { width, height } = b.getSize();
-			const left = b.x - width / 2;
-			const top = b.y - height / 2;
-			if (left > view.right || left + width < view.left || top > view.bottom || top + height < view.top) continue;
-			platforms.push(b);
+		for (const def of level.platforms) {
+			const at = samplePlatform(def, this.levelTime);
+			const left = at.x - def.w / 2;
+			const top = at.y - def.h / 2;
+			if (left > view.right || left + def.w < view.left || top > view.bottom || top + def.h < view.top) continue;
+			platforms.push({
+				def,
+				x: at.x,
+				y: at.y
+			});
 		}
-		const rectOf = (b) => {
-			const { width, height } = b.getSize();
-			return {
-				left: b.x - width / 2,
-				top: b.y - height / 2,
-				width,
-				height
-			};
-		};
+		const rectOf = (b) => ({
+			left: b.x - b.def.w / 2,
+			top: b.y - b.def.h / 2,
+			width: b.def.w,
+			height: b.def.h
+		});
 		const shadeMap = this.getGroundShadeMap();
 		const isGroundAt = (x, y) => shadeMap ? shadeMap.isGround(x, y) : false;
 		for (const block of platforms) {
@@ -44779,8 +45555,6 @@ var GMRally = class GMRally extends GameMode {
 	}
 	/** Draw all player sprites with shadows, auras and name tags. */
 	drawPlayers(ctx, imageLoader, localPlayerIdx, data) {
-		const engine = this.engine;
-		if (!engine) return;
 		const time = data.visualTime;
 		if (!this.enemyColorRuleRegistered) {
 			imageLoader.setColorRule("player", ENEMY_PLAYER_COLOR_ID, ENEMY_PLAYER_COLOR_RULES);
@@ -44794,24 +45568,26 @@ var GMRally = class GMRally extends GameMode {
 		order.push(localPlayerIdx);
 		for (const i of order) {
 			const p = this.players[i];
-			const id = this.playerIds[i];
 			if (p.respawn > 0) continue;
-			const block = engine.getBlock(id);
-			if (!block) continue;
-			const feetY = block.y + PLAYER_H$1 / 2;
-			const floor = this.floorBelow(block.x, feetY, 420);
-			if (floor !== null) drawGroundShadow(ctx, block.x, floor, floor - feetY, PLAYER_W$1 * 1.3);
-			if (p.starTimer > 0) drawStarAura(ctx, block.x, block.y, time);
-			else if (p.boostTimer > 0) drawBoostGlow(ctx, block.x, block.y, p.facing, time);
+			const feetY = p.y + PLAYER_H$1 / 2;
+			const floor = this.floorBelow(p.x, feetY, 420);
+			if (floor !== null) drawGroundShadow(ctx, p.x, floor, floor - feetY, PLAYER_W$1 * 1.3);
+			if (p.starTimer > 0) drawStarAura(ctx, p.x, p.y, time);
+			else if (p.boostTimer > 0) drawBoostGlow(ctx, p.x, p.y, p.facing, time);
 			ctx.save();
 			if (p.starTimer > 0) ctx.filter = `hue-rotate(${Math.floor(this.levelTime * 240 % 360)}deg) saturate(2)`;
 			else if (p.hit && Math.floor(time * 20) % 2 === 0) ctx.globalAlpha = .55;
-			engine.getAnimator(id)?.draw(block, ctx, i === localPlayerIdx ? imageLoader : enemyImageLoader);
+			const animator = this.animators[i];
+			animator?.draw(p, ctx, i === localPlayerIdx ? imageLoader : enemyImageLoader);
 			ctx.restore();
-			const headY = feetY - PLAYER_H$1 * 1.3;
-			if (p.hit) drawDizzyStars(ctx, block.x, headY, time);
+			const headY = feetY - (animator?.headHeight() ?? PLAYER_H$1 * 1.3);
+			if (animator?.isInMud()) {
+				drawMudRipple(ctx, p.x, feetY, PLAYER_W$1, time + i * .37);
+				drawSweatDrops(ctx, p.x, headY, p.facing, time + i * .37);
+			}
+			if (p.hit) drawDizzyStars(ctx, p.x, headY, time);
 			const name = data.names[i] ?? `Player ${i + 1}`;
-			drawNameTag(ctx, block.x, headY - (p.hit ? 22 : 0), name, i === localPlayerIdx, time);
+			drawNameTag(ctx, p.x, headY - (p.hit ? 22 : 0), name, i === localPlayerIdx, time);
 		}
 	}
 	onDisconnection(id) {
@@ -44856,21 +45632,8 @@ var GMRally = class GMRally extends GameMode {
 	createTutorial() {
 		return new TutorialData$3();
 	}
-	/** Copies the live block state into Player so the snapshot is complete. */
-	syncPlayersFromBlocks() {
-		if (!this.engine || !this.worldBuilt) return;
-		for (const [i, p] of this.players.entries()) {
-			const block = this.engine.getBlock(this.playerIds[i]);
-			if (!block) continue;
-			p.x = block.x;
-			p.y = block.y;
-			p.vx = block.velocity.x;
-			p.vy = block.velocity.y;
-		}
-	}
 	save() {
 		const { State } = protocols$3.get();
-		this.syncPlayersFromBlocks();
 		const object = {
 			players: this.players.map((p) => p.save()),
 			levelIndex: this.levelIndex,
@@ -44901,49 +45664,33 @@ var GMRally = class GMRally extends GameMode {
 		this.cloudStep = obj.cloudStep ?? 0;
 		this.finishCount = obj.finishCount ?? 0;
 		this.boxCooldowns = [...obj.boxCooldowns ?? this.currentLevel().items.map(() => 0)];
-		const existing = /* @__PURE__ */ new Map();
-		if (this.engine) {
-			for (const entry of this.engine.getBlocks()) if (isHazard(entry.block)) existing.set(entry.block.entityId, entry.block);
+		const hazards = [];
+		for (const state of obj.bananas ?? []) {
+			const banana = new Banana(state.id);
+			banana.load(state);
+			hazards.push(banana);
 		}
-		const incoming = /* @__PURE__ */ new Map();
-		for (const state of obj.bananas ?? []) incoming.set(state.id, {
-			create: () => new Banana(state.id),
-			matches: (b) => b instanceof Banana,
-			state
-		});
 		for (const state of obj.shells ?? []) {
-			const kind = state.red ? ITEM_RED_SHELL$1 : state.blue ? ITEM_BLUE_SHELL$1 : ITEM_GREEN_SHELL$1;
-			incoming.set(state.id, {
-				create: () => kind === ITEM_RED_SHELL$1 ? new RedShell(state.id) : kind === ITEM_BLUE_SHELL$1 ? new BlueShell(state.id) : new GreenShell(state.id),
-				matches: (b) => b instanceof Shell$1 && b.itemKind === kind,
-				state
-			});
+			const shell = state.red ? new RedShell(state.id) : state.blue ? new BlueShell(state.id) : new GreenShell(state.id);
+			shell.load(state);
+			hazards.push(shell);
 		}
-		for (const state of obj.bombs ?? []) incoming.set(state.id, {
-			create: () => new Bomb$1(state.id),
-			matches: (b) => b instanceof Bomb$1,
-			state
-		});
-		for (const state of obj.explosions ?? []) incoming.set(state.id, {
-			create: () => new Explosion$1(state.id, state.itemKind),
-			matches: (b) => b instanceof Explosion$1,
-			state
-		});
-		for (const id of existing.keys()) if (!incoming.has(id)) this.removeHazard(id);
-		for (const [id, entry] of incoming) {
-			let block = existing.get(id);
-			if (!block || !entry.matches(block)) {
-				if (block) this.removeHazard(id);
-				block = entry.create();
-				this.addHazard(block);
-			}
-			block.load(entry.state);
+		for (const state of obj.bombs ?? []) {
+			const bomb = new Bomb$1(state.id);
+			bomb.load(state);
+			hazards.push(bomb);
 		}
+		for (const state of obj.explosions ?? []) {
+			const explosion = new Explosion$1(state.id, state.itemKind);
+			explosion.load(state);
+			hazards.push(explosion);
+		}
+		this.hazards = hazards;
 		this.nextEntityId = obj.nextEntityId ?? 1;
 		this.blueShellPunishmentLap = obj.blueShellPunishmentLap ?? 1;
 		this.itemSeed = (obj.itemSeed ?? this.itemSeed) >>> 0;
-		this.syncBlocksFromPlayers();
-		this.syncEntityBlocks();
+		this.ensurePhysics();
+		this.refreshBodies();
 	}
 	/** Build final standings from the authoritative individual race ranking. */
 	produceFinish() {
@@ -50317,6 +51064,8 @@ var PLAYER_H = 64;
 var RUN_SPEED = 420;
 var RUN_ACC = 2400;
 var RUN_HARD_DEC = 3e3;
+var CARRY_AIR_DEC = 70;
+var CARRY_GROUND_DEC = 450;
 var GRAVITY$1 = 1800;
 var WALL_JUMP_RUN_SPEED = 520;
 var WALL_SLIDE_MAX_SPEED = 220;
@@ -50355,27 +51104,51 @@ var STUCK_JUMP_CHANCE = .3;
 function asPlayer(game, playerIdx) {
 	return game.players[playerIdx];
 }
+function platformRect(platform, time) {
+	let x = platform.x;
+	let y = platform.y;
+	let vx = 0, vy = 0;
+	const move = platform.move;
+	if (move && Number.isFinite(move.period) && move.period > 0) {
+		const w = 2 * Math.PI / move.period;
+		const angle = w * time + 2 * Math.PI * move.phase;
+		x += move.ax * Math.sin(angle);
+		y += move.ay * Math.sin(angle);
+		vx = move.ax * w * Math.cos(angle);
+		vy = move.ay * w * Math.cos(angle);
+	}
+	return {
+		skin: platform.skin,
+		mud: platform.mud ?? -1,
+		trampoline: platform.trampoline ?? -1,
+		left: x - platform.w / 2,
+		right: x + platform.w / 2,
+		top: y - platform.h / 2,
+		bottom: y + platform.h / 2,
+		vx,
+		vy
+	};
+}
+function isMoving(platform) {
+	const move = platform.move;
+	return !!move && Number.isFinite(move.period) && move.period > 0;
+}
+/** Static rectangles never change: computed once per level, moving ones per call. */
+var staticRects = /* @__PURE__ */ new WeakMap();
 /** Platform rectangles at a given level time (GMRally stores centers in world space). */
 function getRects(level, time) {
-	return level.platforms.map((platform) => {
-		let x = platform.x;
-		let y = platform.y;
-		const move = platform.move;
-		if (move && Number.isFinite(move.period) && move.period > 0) {
-			const angle = 2 * Math.PI * time / move.period + 2 * Math.PI * move.phase;
-			x += move.ax * Math.sin(angle);
-			y += move.ay * Math.sin(angle);
-		}
-		return {
-			skin: platform.skin,
-			mud: platform.mud ?? -1,
-			trampoline: platform.trampoline ?? -1,
-			left: x - platform.w / 2,
-			right: x + platform.w / 2,
-			top: y - platform.h / 2,
-			bottom: y + platform.h / 2
+	let cached = staticRects.get(level);
+	if (!cached) {
+		cached = {
+			rects: level.platforms.map((platform) => platformRect(platform, 0)),
+			moving: level.platforms.flatMap((platform, i) => isMoving(platform) ? [i] : [])
 		};
-	});
+		staticRects.set(level, cached);
+	}
+	if (cached.moving.length === 0) return cached.rects;
+	const rects = cached.rects.slice();
+	for (const i of cached.moving) rects[i] = platformRect(level.platforms[i], time);
+	return rects;
 }
 function horizontalOverlap(x, rect) {
 	return x + PLAYER_W / 2 > rect.left + .5 && x - PLAYER_W / 2 < rect.right - .5;
@@ -50383,18 +51156,30 @@ function horizontalOverlap(x, rect) {
 function overlapsAt(x, y, rect) {
 	return x + PLAYER_W / 2 > rect.left + .5 && x - PLAYER_W / 2 < rect.right - .5 && y + PLAYER_H / 2 > rect.top + .5 && y - PLAYER_H / 2 < rect.bottom - .5;
 }
-function isGrounded(state, rects) {
+/** The floor under the feet (a moving one first, as GMRally rides it), or null. */
+function groundOf(state, rects) {
 	const feetY = state.y + PLAYER_H / 2;
-	if (state.vy < -30) return false;
-	return rects.some((rect) => horizontalOverlap(state.x, rect) && Math.abs(feetY - rect.top) <= 5);
+	if (state.vy < -30) return null;
+	let found = null;
+	for (let i = 0; i < rects.length; i++) {
+		const rect = rects[i];
+		if (!horizontalOverlap(state.x, rect) || Math.abs(feetY - rect.top) > 5) continue;
+		if (rect.vx !== 0 || rect.vy !== 0) return rect;
+		found ??= rect;
+	}
+	return found;
 }
 function wallInFront(state, rects) {
-	const direction = state.facing < 0 ? -1 : 1;
-	return rects.some((rect) => {
-		if (!(state.y + PLAYER_H / 2 > rect.top + .5 && state.y - PLAYER_H / 2 < rect.bottom - .5)) return false;
-		const gap = direction > 0 ? rect.left - (state.x + PLAYER_W / 2) : state.x - PLAYER_W / 2 - rect.right;
-		return Math.abs(gap) <= CONTACT_EPSILON;
-	});
+	const forward = state.facing >= 0;
+	const top = state.y - PLAYER_H / 2, bottom = state.y + PLAYER_H / 2;
+	const front = forward ? state.x + PLAYER_W / 2 : state.x - PLAYER_W / 2;
+	for (let i = 0; i < rects.length; i++) {
+		const rect = rects[i];
+		if (!(bottom > rect.top + .5 && top < rect.bottom - .5)) continue;
+		const gap = forward ? rect.left - front : front - rect.right;
+		if (Math.abs(gap) <= CONTACT_EPSILON) return true;
+	}
+	return false;
 }
 function approach(current, target, maxDelta) {
 	return current < target ? Math.min(target, current + maxDelta) : Math.max(target, current - maxDelta);
@@ -50404,9 +51189,43 @@ function overlapsCheckpoint(state, cp) {
 	const w = cp.w ?? 64, h = cp.h ?? 64;
 	return Math.abs(state.x - (cp.x + w / 2)) * 2 < PLAYER_W + w && Math.abs(state.y - (cp.y + h / 2)) * 2 < PLAYER_H + h;
 }
+/** Fastest horizontal speed a step can reach: wall-jump run speed, boosted. */
+var MAX_RUN_SPEED = Math.max(RUN_SPEED, WALL_JUMP_RUN_SPEED) * 1.6;
+/**
+* The rectangles a step from x can touch, in their original order: every
+* check below only involves rectangles horizontally within half a player
+* width (plus the wall contact epsilon) of a position between x and the
+* position after this step's horizontal move.
+*/
+function nearbyRects(x, vx, rects) {
+	const reach = Math.max(Math.abs(vx), MAX_RUN_SPEED) * SIM_DT$1 + PLAYER_W / 2 + CONTACT_EPSILON + 1;
+	const lo = x - reach, hi = x + reach;
+	const near = [];
+	for (let i = 0; i < rects.length; i++) {
+		const rect = rects[i];
+		if (rect.right > lo && rect.left < hi) near.push(rect);
+	}
+	return near;
+}
 /** Approximate one authoritative Rally physics step for look-ahead planning. */
-function simulateStep(source, pressJump, rects, level, step) {
-	const s = { ...source };
+function simulateStep(source, pressJump, allRects, level, step) {
+	const rects = nearbyRects(source.x, Math.abs(source.vx) + Math.abs(source.carryVx) + 200, allRects);
+	const s = {
+		x: source.x,
+		y: source.y,
+		vx: source.vx,
+		vy: source.vy,
+		carryVx: source.carryVx,
+		facing: source.facing,
+		jumpBuffer: source.jumpBuffer,
+		jumpCooldown: source.jumpCooldown,
+		wallBoost: source.wallBoost,
+		boostTimer: source.boostTimer,
+		starTimer: source.starTimer,
+		checkpoint: source.checkpoint,
+		jumpsUsed: source.jumpsUsed,
+		firstJumpStep: source.firstJumpStep
+	};
 	const dt = SIM_DT$1;
 	s.jumpCooldown = Math.max(0, s.jumpCooldown - dt);
 	s.jumpBuffer = Math.max(0, s.jumpBuffer - dt);
@@ -50420,12 +51239,21 @@ function simulateStep(source, pressJump, rects, level, step) {
 		if (s.firstJumpStep < 0) s.firstJumpStep = step;
 	}
 	const feet = s.y + PLAYER_H / 2;
-	const mud = rects.find((rect) => rect.mud >= 0 && horizontalOverlap(s.x, rect) && feet >= rect.top - 1 && feet <= rect.bottom + 1);
+	let mud;
+	for (let i = 0; i < rects.length; i++) {
+		const rect = rects[i];
+		if (rect.mud >= 0 && horizontalOverlap(s.x, rect) && feet >= rect.top - 1 && feet <= rect.bottom + 1) {
+			mud = rect;
+			break;
+		}
+	}
 	if (mud) s.jumpBuffer = 0;
 	s.vy += GRAVITY$1 * dt;
-	const grounded = isGrounded(s, rects);
+	const ground = groundOf(s, rects);
+	const grounded = ground !== null;
+	const carrier = ground && ground.vx !== 0 ? ground : null;
 	const pushingWall = wallInFront(s, rects);
-	if (pushingWall && grounded) s.facing = -s.facing;
+	if (pushingWall && grounded && s.vy >= 0) s.facing = -s.facing;
 	else if (pushingWall) {
 		if (s.vy > 0) {
 			s.vy -= GRAVITY$1 * .75 * dt;
@@ -50449,18 +51277,22 @@ function simulateStep(source, pressJump, rects, level, step) {
 	const reversing = s.vx !== 0 && Math.sign(s.vx) !== Math.sign(targetVx);
 	s.vx = approach(s.vx, targetVx, (reversing ? RUN_HARD_DEC : RUN_ACC) * dt);
 	const oldX = s.x;
-	let nextX = s.x + s.vx * dt;
-	for (const rect of rects) {
+	let nextX = s.x + (s.vx + s.carryVx + (carrier ? carrier.vx : 0)) * dt;
+	for (let i = 0; i < rects.length; i++) {
+		const rect = rects[i];
 		if (!overlapsAt(nextX, s.y, rect)) continue;
 		if (rect.trampoline >= 0 && rect.skin === "horizontal-trampoline") s.vx = Math.sign(s.vx || s.facing) * -rect.trampoline;
+		else if (rect.trampoline >= 0 && grounded) s.vy = -rect.trampoline;
 		if (nextX > oldX) nextX = rect.left - PLAYER_W / 2;
 		else if (nextX < oldX) nextX = rect.right + PLAYER_W / 2;
 		if (!(rect.trampoline >= 0 && rect.skin === "horizontal-trampoline")) s.vx = 0;
+		s.carryVx = 0;
 	}
 	s.x = nextX;
 	const oldY = s.y;
 	let nextY = s.y + s.vy * dt;
-	for (const rect of rects) {
+	for (let i = 0; i < rects.length; i++) {
+		const rect = rects[i];
 		if (!horizontalOverlap(s.x, rect)) continue;
 		const oldBottom = oldY + PLAYER_H / 2;
 		const nextBottom = nextY + PLAYER_H / 2;
@@ -50479,6 +51311,18 @@ function simulateStep(source, pressJump, rects, level, step) {
 		}
 	}
 	s.y = nextY;
+	const after = groundOf(s, rects);
+	const landed = after && (after.vx !== 0 || after.vy !== 0) ? after : null;
+	const left = ground && (ground.vx !== 0 || ground.vy !== 0) ? ground : null;
+	if (left !== landed) {
+		if (left) {
+			s.carryVx += left.vx;
+			if (!landed) s.vy += left.vy;
+		}
+		if (landed) s.carryVx -= landed.vx;
+	}
+	const carryDec = (after ? CARRY_GROUND_DEC : CARRY_AIR_DEC) * dt;
+	s.carryVx = Math.sign(s.carryVx) * Math.max(0, Math.abs(s.carryVx) - carryDec);
 	if (overlapsCheckpoint(s, level.checkpoints[s.checkpoint + 1])) s.checkpoint++;
 	return s;
 }
@@ -50492,14 +51336,20 @@ function scoreState(state, initial, level, fields) {
 	return score;
 }
 function stateKey(state) {
+	const x = Math.round(state.x / 32);
+	const y = Math.round(state.y / 32);
+	const vy = Math.round(state.vy / 150);
+	const wall = state.wallBoost > 0 ? 1 : 0;
+	const jump = state.firstJumpStep < 0 || state.firstJumpStep > 8 ? -1 : state.firstJumpStep;
+	if (x >= -32768 && x < 32768 && y >= -32768 && y < 32768 && vy >= -64 && vy < 64 && (state.facing === 1 || state.facing === -1) && state.checkpoint >= 0 && state.checkpoint < 64 && Number.isInteger(state.checkpoint)) return (((((x + 32768) * 65536 + (y + 32768)) * 128 + (vy + 64)) * 2 + (state.facing > 0 ? 1 : 0)) * 2 + wall) * 1024 + state.checkpoint * 16 + (jump + 1);
 	return [
-		Math.round(state.x / 32),
-		Math.round(state.y / 32),
-		Math.round(state.vy / 150),
+		x,
+		y,
+		vy,
 		state.facing,
-		state.wallBoost > 0 ? 1 : 0,
+		wall,
 		state.checkpoint,
-		state.firstJumpStep < 0 || state.firstJumpStep > 8 ? -1 : state.firstJumpStep
+		jump
 	].join(":");
 }
 /**
@@ -50514,6 +51364,7 @@ function planFirstJump(player, data, now, level) {
 		x: player.x,
 		y: player.y,
 		vx: player.vx,
+		carryVx: player.carryVx ?? 0,
 		vy: player.vy,
 		facing: player.facing < 0 ? -1 : 1,
 		jumpBuffer: 0,
@@ -51867,7 +52718,7 @@ var GROUND_PROBE_RATIO = .6;
 var GRAVITY = 2400;
 var MAX_FALL_SPEED = 2400;
 var SIDE_JUMP_SPEED = 1150;
-var MAX_HP = 12e3;
+var MAX_HP = 19200;
 var REGEN_RATE = .6 * MAX_HP;
 var WEAPONS = [
 	{
@@ -51994,7 +52845,7 @@ var ICE_SLOW_LINGER = 4.5;
 var SHELL_SPREAD = .24;
 var SHELL_SPEED = 1150;
 var SHELL_ARM_TIME = .25;
-var SHELL_DAMAGE = MAX_HP * .6;
+var SHELL_DAMAGE = 7200;
 var SUPER_JUMP_RANGE = 1500;
 var SUPER_JUMP_TIME = .95;
 var PREVIEW_STEP = 1 / 60;
@@ -88785,8 +89636,13 @@ var KillEvent = class {
 //#region commons/gamemods/hunt/level.ts
 var BORDER = 80;
 var BORDER_TOP = 260;
-var HALF_W = 1800;
-var HALF_H = 1200;
+var HALF_W = 2700;
+var HALF_H = 1800;
+var INNER_X = 2620;
+var INNER_Y = 1720;
+var LEDGE_DEPTH = 170;
+var LEDGE_X = INNER_X - LEDGE_DEPTH / 2;
+var LEDGE_Y = INNER_Y - LEDGE_DEPTH / 2;
 /** Build an obstacle from its center and size. */
 function rect(kind, cx, cy, w, h, top, base = 0) {
 	return {
@@ -88818,27 +89674,33 @@ function mirrorY(make) {
 }
 var LEVEL = {
 	name: "Canyon",
-	minX: -1800,
+	minX: -2700,
 	maxX: HALF_W,
-	minY: -1200,
+	minY: -1800,
 	maxY: HALF_H,
 	obstacles: [
-		rect("wall", 0, -1160, HALF_W * 2, BORDER, BORDER_TOP),
+		rect("wall", 0, -1760, HALF_W * 2, BORDER, BORDER_TOP),
 		rect("wall", 0, HALF_H - BORDER / 2, HALF_W * 2, BORDER, BORDER_TOP),
-		rect("wall", -1760, 0, BORDER, HALF_H * 2 - 160, BORDER_TOP),
+		rect("wall", -2660, 0, BORDER, HALF_H * 2 - 160, BORDER_TOP),
 		rect("wall", HALF_W - BORDER / 2, 0, BORDER, HALF_H * 2 - 160, BORDER_TOP),
 		rect("platform", 0, 0, 500, 500, 110),
 		...mirrorX((sx) => rect("crate", sx * 290, -60, 80, 80, 55)),
 		...mirrorY((sy) => rect("crate", 60, sy * 290, 80, 80, 55)),
-		...mirror4((sx, sy) => rect("pillar", sx * 700, sy * 500, 120, 120, 300)),
-		...mirrorX((sx) => rect("cover", sx * 1100, 0, 40, 320, 60)),
-		...mirrorY((sy) => rect("cover", 0, sy * 800, 320, 40, 60)),
-		...mirror4((sx, sy) => rect("cover", sx * 1300, sy * 800, 220, 40, 60)),
-		...mirror4((sx, sy) => rect("cover", sx * 1410, sy * 690, 40, 180, 60)),
-		...mirror4((sx, sy) => rect("crate", sx * 450, sy * 900, 90, 90, 55)),
-		...mirror4((sx, sy) => rect("crate", sx * 1400, sy * 250, 90, 90, 55)),
-		...mirrorY((sy) => rect("platform", 0, sy * 1035, 600, 170, 100)),
-		...mirror4((sx, sy) => rect("crate", sx * 345, sy * 1060, 90, 90, 50))
+		...mirror4((sx, sy) => rect("pillar", sx * 1050, sy * 750, 120, 120, 300)),
+		...mirror4((sx, sy) => rect("pillar", sx * 1350, sy * 1250, 120, 120, 300)),
+		...mirrorX((sx) => rect("cover", sx * 1650, 0, 40, 320, 60)),
+		...mirrorY((sy) => rect("cover", 0, sy * 1200, 320, 40, 60)),
+		...mirror4((sx, sy) => rect("cover", sx * 1500, sy * 500, 220, 40, 60)),
+		...mirror4((sx, sy) => rect("cover", sx * 650, sy * 500, 40, 220, 60)),
+		...mirror4((sx, sy) => rect("cover", sx * 1950, sy * 1200, 220, 40, 60)),
+		...mirror4((sx, sy) => rect("cover", sx * 2060, sy * 1090, 40, 180, 60)),
+		...mirror4((sx, sy) => rect("crate", sx * 675, sy * 1350, 90, 90, 55)),
+		...mirror4((sx, sy) => rect("crate", sx * 2100, sy * 375, 90, 90, 55)),
+		...mirror4((sx, sy) => rect("crate", sx * 1e3, sy * 250, 90, 90, 55)),
+		...mirrorY((sy) => rect("platform", 0, sy * LEDGE_Y, 800, LEDGE_DEPTH, 100)),
+		...mirror4((sx, sy) => rect("crate", sx * 445, sy * 1660, 90, 90, 50)),
+		...mirrorX((sx) => rect("platform", sx * LEDGE_X, 0, LEDGE_DEPTH, 700, 100)),
+		...mirror4((sx, sy) => rect("crate", sx * 2560, sy * 395, 90, 90, 50))
 	],
 	boxes: [
 		{
@@ -88847,43 +89709,23 @@ var LEVEL = {
 			base: 110
 		},
 		{
-			cx: 600,
+			cx: 850,
 			cy: 0,
 			base: 0
 		},
 		{
-			cx: -600,
+			cx: -850,
 			cy: 0,
 			base: 0
 		},
 		{
 			cx: 0,
-			cy: 550,
+			cy: 800,
 			base: 0
 		},
 		{
 			cx: 0,
-			cy: -550,
-			base: 0
-		},
-		{
-			cx: 1e3,
-			cy: 700,
-			base: 0
-		},
-		{
-			cx: -1e3,
-			cy: 700,
-			base: 0
-		},
-		{
-			cx: 1e3,
-			cy: -700,
-			base: 0
-		},
-		{
-			cx: -1e3,
-			cy: -700,
+			cy: -800,
 			base: 0
 		},
 		{
@@ -88907,48 +89749,98 @@ var LEVEL = {
 			base: 0
 		},
 		{
+			cx: 2300,
+			cy: 1500,
+			base: 0
+		},
+		{
+			cx: -2300,
+			cy: 1500,
+			base: 0
+		},
+		{
+			cx: 2300,
+			cy: -1500,
+			base: 0
+		},
+		{
+			cx: -2300,
+			cy: -1500,
+			base: 0
+		},
+		{
+			cx: 1900,
+			cy: 750,
+			base: 0
+		},
+		{
+			cx: -1900,
+			cy: 750,
+			base: 0
+		},
+		{
+			cx: 1900,
+			cy: -750,
+			base: 0
+		},
+		{
+			cx: -1900,
+			cy: -750,
+			base: 0
+		},
+		{
 			cx: 0,
-			cy: 1035,
+			cy: LEDGE_Y,
 			base: 100
 		},
 		{
 			cx: 0,
-			cy: -1035,
+			cy: -1635,
+			base: 100
+		},
+		{
+			cx: LEDGE_X,
+			cy: 0,
+			base: 100
+		},
+		{
+			cx: -2535,
+			cy: 0,
 			base: 100
 		}
 	],
 	spawns: [
 		{
-			x: 1600,
-			y: 600
+			x: 2350,
+			y: 900
 		},
 		{
-			x: -1600,
-			y: -600
+			x: -2350,
+			y: -900
 		},
 		{
-			x: -1600,
-			y: 600
+			x: -2350,
+			y: 900
 		},
 		{
-			x: 1600,
-			y: -600
+			x: 2350,
+			y: -900
 		},
 		{
-			x: 800,
-			y: 1e3
+			x: 1150,
+			y: 1550
 		},
 		{
-			x: -800,
-			y: -1e3
+			x: -1150,
+			y: -1550
 		},
 		{
-			x: -800,
-			y: 1e3
+			x: -1150,
+			y: 1550
 		},
 		{
-			x: 800,
-			y: -1e3
+			x: 1150,
+			y: -1550
 		}
 	]
 };
@@ -103041,6 +103933,7 @@ var COMBINAISONS = {
 	ShiftRight: "lock",
 	KeyI: "item",
 	KeyE: "explode",
+	KeyL: "useItem",
 	Digit0: "0",
 	Digit1: "1",
 	Digit2: "2",
@@ -103732,6 +104625,74 @@ var FullScreenHandler = class {
 var fullScreenHandler = new FullScreenHandler();
 console.log(fullScreenHandler);
 //#endregion
+//#region client/src/handlers/DebugStats.ts
+/**
+* Debug-only performance counters shown under the ping (dev server + window.DEBUG).
+*
+* Tells a frame-rate problem from a network one:
+*  - fps / worst: frames per second and the longest gap between two frames;
+*  - frame: time spent computing and drawing one frame;
+*  - recv: time spent handling one server packet (state load + replay).
+*/
+var DebugStats = class {
+	frames = 0;
+	worstGap = 0;
+	frameCost = 0;
+	recvCount = 0;
+	recvCost = 0;
+	recvWorst = 0;
+	prevFrame = null;
+	lastReport = performance.now();
+	text = "";
+	/** Only with window.DEBUG and the Vite dev server, never in a built client. */
+	static enabled() {
+		return !!{
+			"BASE_URL": "/",
+			"DEV": false,
+			"MODE": "bundle",
+			"PROD": true,
+			"SSR": false
+		}.DEV && !!window.DEBUG;
+	}
+	/** Call at the start of a frame; returns the start time for frameEnd. */
+	frameStart() {
+		const now = performance.now();
+		if (this.prevFrame !== null) this.worstGap = Math.max(this.worstGap, now - this.prevFrame);
+		this.prevFrame = now;
+		this.frames++;
+		return now;
+	}
+	frameEnd(start) {
+		this.frameCost += performance.now() - start;
+	}
+	recv(cost) {
+		this.recvCount++;
+		this.recvCost += cost;
+		this.recvWorst = Math.max(this.recvWorst, cost);
+	}
+	/** Text refreshed once per second (multi-line). */
+	report(withNetwork) {
+		const now = performance.now();
+		const elapsed = now - this.lastReport;
+		if (elapsed < 1e3) return this.text;
+		const frames = Math.max(1, this.frames);
+		const lines = [`${(this.frames * 1e3 / elapsed).toFixed(0)} fps · worst ${this.worstGap.toFixed(0)}ms · frame ${(this.frameCost / frames).toFixed(1)}ms`];
+		if (withNetwork) {
+			const recvs = Math.max(1, this.recvCount);
+			lines.push(`${(this.recvCount * 1e3 / elapsed).toFixed(0)} packets/s · recv ${(this.recvCost / recvs).toFixed(1)}ms (max ${this.recvWorst.toFixed(1)})`);
+		}
+		this.text = lines.join("\n");
+		this.frames = 0;
+		this.worstGap = 0;
+		this.frameCost = 0;
+		this.recvCount = 0;
+		this.recvCost = 0;
+		this.recvWorst = 0;
+		this.lastReport = now;
+		return this.text;
+	}
+};
+//#endregion
 //#region client/src/handlers/GameHandler.ts
 var canvas = document.getElementById("play-canvas");
 var ctx$2 = canvas.getContext("2d");
@@ -103779,6 +104740,8 @@ var GameHandler = class GameHandler {
 	pingSum = 0;
 	pingCount = 0;
 	lastPingUpdate = getNow();
+	pingText = "";
+	debugStats = DebugStats.enabled() ? new DebugStats() : null;
 	finishTimer = null;
 	finishingGame = false;
 	resolveClose = null;
@@ -103822,17 +104785,31 @@ var GameHandler = class GameHandler {
 		this.pingCount++;
 		this.lastReceive = now;
 		if (now - this.lastPingUpdate >= 1e3) {
-			pingElement.textContent = (this.pingCount > 0 ? this.pingSum / this.pingCount : 0).toFixed(1).padStart(4, "0");
+			const averagePing = this.pingCount > 0 ? this.pingSum / this.pingCount : 0;
+			this.pingText = averagePing.toFixed(1).padStart(4, "0");
 			pingElement.classList.remove("disconnected");
+			this.showPing();
 			this.pingSum = 0;
 			this.pingCount = 0;
 			this.lastPingUpdate = now;
 		}
 	}
+	/** Ping, plus the debug counters when window.DEBUG is set. */
+	showPing() {
+		if (pingElement.classList.contains("disconnected")) return;
+		const text = this.debugStats ? `ping ${this.pingText}ms\n${this.debugStats.report(true)}` : this.pingText;
+		if (pingElement.textContent !== text) pingElement.textContent = text;
+	}
 	/**
 	* Handles data packets received from the server.
 	*/
 	receive(gdata) {
+		const recvStart = performance.now();
+		const output = this.receivePacket(gdata);
+		this.debugStats?.recv(performance.now() - recvStart);
+		return output;
+	}
+	receivePacket(gdata) {
 		this.updatePing();
 		const msg = decodeFullMessage(this.protocols.ServerMessage.decode(gdata));
 		this.gamemode.load(msg.state);
@@ -103886,6 +104863,7 @@ var GameHandler = class GameHandler {
 	*/
 	frame() {
 		if (this.interrupted) return;
+		const frameStart = this.debugStats?.frameStart() ?? 0;
 		const now = getNow();
 		if (this.finishTimer === null && now - this.lastReceive >= PING_LIMIT) {
 			pingElement.textContent = "(disconnected)";
@@ -103919,6 +104897,10 @@ var GameHandler = class GameHandler {
 		} else if (this.useDefaultNetworkBehavior) this.gamemode.emulate(this.emulationTime, nextEmulationTime, [], null);
 		this.emulationTime = nextEmulationTime;
 		this.draw(dt, this.finishTimer === null ? 0 : GameHandler.zoomFn(this.finishTimer));
+		if (this.debugStats) {
+			this.debugStats.frameEnd(frameStart);
+			this.showPing();
+		}
 		if (_gameHandler) requestAnimationFrame(() => this.frame());
 	}
 	/**
@@ -104218,13 +105200,14 @@ var msgtypes = (async function() {
 	const ServerMessage = root.lookupType("game.ServerMessage");
 	const ServerVersion = root.lookupType("game.ServerVersion");
 	const socket = new WebSocket(window.SERVER_ADDRESS);
+	socket.binaryType = "arraybuffer";
 	await new Promise((resolve, reject) => {
 		socket.addEventListener("open", () => {});
 		let firstMessage = true;
-		socket.addEventListener("message", async (event) => {
+		socket.addEventListener("message", (event) => {
 			try {
+				const buffer = new Uint8Array(event.data);
 				if (firstMessage) {
-					const buffer = new Uint8Array(await event.data.arrayBuffer());
 					const msg = ServerVersion.decode(buffer);
 					if (msg.versionCode !== window.VERSION_CODE) {
 						alert("Please update Ayke");
@@ -104235,8 +105218,8 @@ var msgtypes = (async function() {
 					askCreateAccount();
 					resolve();
 					firstMessage = false;
+					return;
 				}
-				const buffer = new Uint8Array(await event.data.arrayBuffer());
 				const msg = ServerMessage.decode(buffer);
 				if (msg.message === "timeDeltaDate") calculateDeltaTime(msg.timeDeltaDate);
 				else recvMessage(msg);
@@ -104319,6 +105302,7 @@ var LocalGameHandler = class LocalGameHandler {
 	playerCount;
 	finishTimer = null;
 	finishResult = null;
+	debugStats = DebugStats.enabled() ? new DebugStats() : null;
 	constructor(gamemodeId, addBots, startData, seed = Math.random()) {
 		const factory = getMultiGmFactory(gamemodeId);
 		this.playerCount = addBots ? factory.defaultPlayerCount : 2;
@@ -104387,6 +105371,7 @@ var LocalGameHandler = class LocalGameHandler {
 	}
 	frame() {
 		if (this.interrupted) return;
+		const frameStart = this.debugStats?.frameStart() ?? 0;
 		const now = performance.now();
 		let dt = (now - this.lastTime) / 1e3;
 		const realDt = dt;
@@ -104422,6 +105407,12 @@ var LocalGameHandler = class LocalGameHandler {
 			this.finishResult = finish;
 		}
 		this.draw(dt, this.finishTimer === null ? 0 : LocalGameHandler.zoomFn(this.finishTimer));
+		if (this.debugStats) {
+			this.debugStats.frameEnd(frameStart);
+			const text = this.debugStats.report(false);
+			const pingElement = document.getElementById("game-ping");
+			if (pingElement.textContent !== text) pingElement.textContent = text;
+		}
 		requestAnimationFrame(() => this.frame());
 	}
 	async finishGame(finish) {
@@ -104722,6 +105713,21 @@ var dynamicCssHandler = new DynamicCssHandler();
 //#endregion
 //#region client/src/dom/changelogs.ts
 var CHANGELOGS = [
+	{
+		version: "1.5.11",
+		date: 17973504e5,
+		title: "Rally overhaul",
+		lines: [
+			"<ust>Rally:</ust> new physics engine, smoother and lighter",
+			"<ust>Rally:</ust> new character animations (throw, hurt, mud, cheer) and items are now used with *L*",
+			"<ust>Rally:</ust> moving platforms carry bananas, shells and bombs, and you keep their speed when you jump off",
+			"<ust>Rally:</ust> *Muddy Canyon* replaced by a brand new map",
+			"<ust>Rally:</ust> *Chamois* is easier: a slow mud road under the floating boxes, falling there is no longer a death",
+			"<ust>Rally:</ust> fixed multiplayer softlocks (endless bounces on springs, players stuck under the mud...) and faster bots",
+			"<ust>Online:</ust> lower ping",
+			"<ust>Hunt:</ust> 1.5x bigger map and more life for every player"
+		]
+	},
 	{
 		version: "1.5.10",
 		date: 17954496e5,

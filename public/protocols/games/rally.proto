@@ -30,6 +30,8 @@ message PlayerState {
 	int32 points = 23;
 	int32 finalRanking = 24;
 	repeated int32 lapFinishCounts = 25;
+	float hitTimer = 26;
+	float carryVx = 27;
 }
 
 message BananaThrown {
