@@ -8,6 +8,21 @@ interface Changelog {
 
 export const CHANGELOGS: Changelog[] = [
 	{
+		version: "1.5.11",
+		date: 1797350400000, // Tue. 15 dec 2026 at 5:00 PM
+		title: "Rally overhaul",
+		lines: [
+			"<ust>Rally:</ust> new physics engine, smoother and lighter",
+			"<ust>Rally:</ust> new character animations (throw, hurt, mud, cheer) and items are now used with *L*",
+			"<ust>Rally:</ust> moving platforms carry bananas, shells and bombs, and you keep their speed when you jump off",
+			"<ust>Rally:</ust> *Muddy Canyon* replaced by a brand new map",
+			"<ust>Rally:</ust> *Chamois* is easier: a slow mud road under the floating boxes, falling there is no longer a death",
+			"<ust>Rally:</ust> fixed multiplayer softlocks (endless bounces on springs, players stuck under the mud...) and faster bots",
+			"<ust>Online:</ust> lower ping",
+			"<ust>Hunt:</ust> 1.5x bigger map and more life for every player",
+		]
+	},
+	{
 		version: "1.5.10",
 		date: 1795449600000, // Mon. 23 nov 2026 at 5:00 PM
 		title: "Tougher red shells",
