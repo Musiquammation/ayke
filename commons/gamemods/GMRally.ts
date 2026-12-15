@@ -41,6 +41,10 @@ const ENEMY_PLAYER_COLOR_RULES = [
 const RUN_SPEED = 420;
 const RUN_ACC = 2400;
 const RUN_SOFT_DEC = 1200;
+// Momentum kept from a moving platform after leaving it (px/s²): it fades slowly
+// in the air and faster once back on the ground.
+const CARRY_AIR_DEC = 70;
+const CARRY_GROUND_DEC = 450;
 const RUN_HARD_DEC = 3000;
 
 // Jumping
@@ -848,6 +852,8 @@ class Player {
 	y = 0;
 	vx = 0;
 	vy = 0;
+	/** Horizontal momentum inherited from a moving platform, added to vx and fading out. */
+	carryVx = 0;
 
 	facing = 1;
 	jumpBuffer = 0;
@@ -877,6 +883,7 @@ class Player {
 		this.y = y;
 		this.vx = 0;
 		this.vy = 0;
+		this.carryVx = 0;
 		this.facing = 1;
 		this.jumpBuffer = 0;
 		this.wallBoost = 0;
@@ -904,6 +911,7 @@ class Player {
 		this.y = y;
 		this.vx = 0;
 		this.vy = 0;
+		this.carryVx = 0;
 		this.facing = 1;
 		this.jumpBuffer = 0;
 		this.wallBoost = 0;
@@ -946,6 +954,7 @@ class Player {
 			if (this.respawn > 0) {
 				this.vx = 0;
 				this.vy = 0;
+				this.carryVx = 0;
 			}
 			return;
 		}
@@ -1004,7 +1013,7 @@ class Player {
 
 	save() {
 		return {
-			x: this.x, y: this.y, vx: this.vx, vy: this.vy,
+			x: this.x, y: this.y, vx: this.vx, vy: this.vy, carryVx: this.carryVx,
 			connected: this.connected, facing: this.facing,
 			jumpBuffer: this.jumpBuffer, wallBoost: this.wallBoost,
 			boostTimer: this.boostTimer, slowTimer: this.slowTimer, starTimer: this.starTimer,
@@ -1019,6 +1028,7 @@ class Player {
 
 	load(obj: Fields) {
 		this.x = obj.x; this.y = obj.y; this.vx = obj.vx; this.vy = obj.vy;
+		this.carryVx = obj.carryVx ?? 0;
 		this.connected = obj.connected;
 		this.facing = obj.facing === 0 ? 1 : obj.facing;
 		this.jumpBuffer = obj.jumpBuffer ?? 0; this.wallBoost = obj.wallBoost ?? 0;
@@ -2359,6 +2369,46 @@ export class GMRally extends GameMode {
 		});
 	}
 
+	/** First moving platform under a body, or -1. */
+	private movingFloor(physics: RallyPhysics, floor: readonly number[]): number {
+		return floor.find(index => physics.isMoving(index)) ?? -1;
+	}
+
+	/**
+	 * Hazards resting on a moving platform (dropped bananas, rolling shells,
+	 * bombs) ride it too. Same timing as carryPlayers.
+	 */
+	private carryHazards(physics: RallyPhysics, from: number, to: number) {
+		const platforms = this.currentLevel().platforms;
+		for (const hazard of this.hazards) {
+			if (!hazard.active || hazard instanceof Explosion) continue;
+			if (hazard instanceof Shell && hazard.itemKind === ITEM_BLUE_SHELL) continue;
+			const carrier = this.movingFloor(physics, physics.touching(HAZARD_BODY, hazard.x, hazard.y).floor);
+			if (carrier < 0) continue;
+			const a = samplePlatform(platforms[carrier], from);
+			const b = samplePlatform(platforms[carrier], to);
+			const moved = physics.move(HAZARD_BODY, hazard.x, hazard.y, b.x - a.x, b.y - a.y, carrier);
+			hazard.x = moved.x;
+			hazard.y = moved.y;
+		}
+	}
+
+	/**
+	 * Leaving a moving platform keeps its velocity (horizontal part in carryVx,
+	 * vertical part straight into vy); landing on one makes the speed relative to it.
+	 */
+	private transferPlatformMomentum(idx: number, left: number, landed: number) {
+		if (left === landed) return;
+		const p = this.players[idx];
+		const platforms = this.currentLevel().platforms;
+		if (left >= 0) {
+			const v = samplePlatform(platforms[left], this.levelTime);
+			p.carryVx += v.vx;
+			if (landed < 0) p.vy += v.vy;
+		}
+		if (landed >= 0) p.carryVx -= samplePlatform(platforms[landed], this.levelTime).vx;
+	}
+
 	/** One simulation step of a player: control, Rapier move, contacts, then race rules. */
 	private stepPlayer(physics: RallyPhysics, idx: number, dt: number) {
 		const p = this.players[idx];
@@ -2372,6 +2422,7 @@ export class GMRally extends GameMode {
 		if (p.respawn > 0) {
 			p.vx = 0;
 			p.vy = 0;
+			p.carryVx = 0;
 			body.touch = NO_TOUCH;
 			p.respawn = Math.max(0, p.respawn - dt);
 			return;
@@ -2382,8 +2433,9 @@ export class GMRally extends GameMode {
 		p.x = free.x;
 		p.y = free.y - PLAYER_BODY_DY;
 
+		const previousCarrier = this.movingFloor(physics, body.touch.floor);
 		p.vx = approachSpeed(p.vx, body.dir, dt);
-		const moved = physics.move(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY, p.vx * dt, p.vy * dt);
+		const moved = physics.move(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY, (p.vx + p.carryVx) * dt, p.vy * dt);
 		p.x = moved.x;
 		p.y = moved.y - PLAYER_BODY_DY;
 
@@ -2395,6 +2447,11 @@ export class GMRally extends GameMode {
 		if (touch.ceiling.length > 0 && p.vy < 0) p.vy = 0;
 		if (touch.left.length > 0 && p.vx < 0) p.vx = 0;
 		if (touch.right.length > 0 && p.vx > 0) p.vx = 0;
+		if (touch.left.length > 0 && p.carryVx < 0) p.carryVx = 0;
+		if (touch.right.length > 0 && p.carryVx > 0) p.carryVx = 0;
+		this.transferPlatformMomentum(idx, previousCarrier, this.movingFloor(physics, touch.floor));
+		const carryDec = (touch.floor.length > 0 ? CARRY_GROUND_DEC : CARRY_AIR_DEC) * dt;
+		p.carryVx = Math.sign(p.carryVx) * Math.max(0, Math.abs(p.carryVx) - carryDec);
 
 		this.bounceOnSprings(idx);
 		for (const box of physics.boxesTouching(PLAYER_SIZE, p.x, p.y + PLAYER_BODY_DY)) this.openItemBox(box, idx);
@@ -3163,6 +3220,10 @@ export class GMRally extends GameMode {
 				// Thrown into the void: gone for good (it would otherwise fall forever
 				// and stay in every snapshot).
 				if (banana.y > level.deathY) { this.removeHazard(banana.entityId); continue; }
+			} else if (!this.hazardIsSupported(physics, banana)) {
+				// Its ground went away (a moving platform slid from under it): it falls.
+				banana.grounded = false;
+				banana.owner = -1;
 			} else {
 				banana.vx = 0;
 				banana.vy = 0;
@@ -3312,6 +3373,7 @@ export class GMRally extends GameMode {
 
 		// Riders follow their moving platform, then the platforms move.
 		this.carryPlayers(physics, previousTime, this.levelTime);
+		this.carryHazards(physics, previousTime, this.levelTime);
 		physics.setTime(this.levelTime);
 
 		for (let i = 0; i < this.players.length; i++) this.stepPlayer(physics, i, dt);

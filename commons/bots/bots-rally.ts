@@ -16,6 +16,9 @@ const PLAYER_H = 64;
 const RUN_SPEED = 420;
 const RUN_ACC = 2400;
 const RUN_HARD_DEC = 3000;
+// Same as GMRally: momentum kept after leaving a moving platform.
+const CARRY_AIR_DEC = 70;
+const CARRY_GROUND_DEC = 450;
 const GRAVITY = 1800;
 const JUMP_VELOCITY = 820;
 const WALL_JUMP_VELOCITY = 760;
@@ -50,6 +53,7 @@ interface BotPlayerState {
     x: number;
     y: number;
     vx: number;
+    carryVx?: number;
     vy: number;
     facing: number;
     hit: boolean;
@@ -75,6 +79,9 @@ interface Rect {
     right: number;
     top: number;
     bottom: number;
+    /** Platform velocity (0 for static ones). */
+    vx: number;
+    vy: number;
 }
 
 interface SimState {
@@ -82,6 +89,8 @@ interface SimState {
     y: number;
     vx: number;
     vy: number;
+    /** Momentum inherited from a moving platform (GMRally Player.carryVx). */
+    carryVx: number;
     facing: number;
     jumpBuffer: number;
     jumpCooldown: number;
@@ -118,11 +127,15 @@ function asPlayer(game: GMRally, playerIdx: number): BotPlayerState | undefined 
 function platformRect(platform: BotLevel["platforms"][number], time: number): Rect {
     let x = platform.x;
     let y = platform.y;
+    let vx = 0, vy = 0;
     const move = platform.move;
     if (move && Number.isFinite(move.period) && move.period > 0) {
-        const angle = (2 * Math.PI * time) / move.period + 2 * Math.PI * move.phase;
+        const w = (2 * Math.PI) / move.period;
+        const angle = w * time + 2 * Math.PI * move.phase;
         x += move.ax * Math.sin(angle);
         y += move.ay * Math.sin(angle);
+        vx = move.ax * w * Math.cos(angle);
+        vy = move.ay * w * Math.cos(angle);
     }
     return {
         skin: platform.skin,
@@ -132,6 +145,8 @@ function platformRect(platform: BotLevel["platforms"][number], time: number): Re
         right: x + platform.w / 2,
         top: y - platform.h / 2,
         bottom: y + platform.h / 2,
+        vx,
+        vy,
     };
 }
 
@@ -170,14 +185,18 @@ function overlapsAt(x: number, y: number, rect: Rect): boolean {
         y - PLAYER_H / 2 < rect.bottom - 0.5;
 }
 
-function isGrounded(state: SimState, rects: Rect[]): boolean {
+/** The floor under the feet (a moving one first, as GMRally rides it), or null. */
+function groundOf(state: SimState, rects: Rect[]): Rect | null {
     const feetY = state.y + PLAYER_H / 2;
-    if (state.vy < -30) return false;
+    if (state.vy < -30) return null;
+    let found: Rect | null = null;
     for (let i = 0; i < rects.length; i++) {
         const rect = rects[i];
-        if (horizontalOverlap(state.x, rect) && Math.abs(feetY - rect.top) <= 5) return true;
+        if (!horizontalOverlap(state.x, rect) || Math.abs(feetY - rect.top) > 5) continue;
+        if (rect.vx !== 0 || rect.vy !== 0) return rect;
+        found ??= rect;
     }
-    return false;
+    return found;
 }
 
 function wallInFront(state: SimState, rects: Rect[]): boolean {
@@ -228,12 +247,14 @@ function nearbyRects(x: number, vx: number, rects: Rect[]): Rect[] {
 
 /** Approximate one authoritative Rally physics step for look-ahead planning. */
 function simulateStep(source: SimState, pressJump: boolean, allRects: Rect[], level: BotLevel, step: number): SimState {
-    const rects = nearbyRects(source.x, source.vx, allRects);
+    // Margin for the platform carrying the player and the momentum it gave.
+    const rects = nearbyRects(source.x, Math.abs(source.vx) + Math.abs(source.carryVx) + 200, allRects);
     const s: SimState = {
         x: source.x,
         y: source.y,
         vx: source.vx,
         vy: source.vy,
+        carryVx: source.carryVx,
         facing: source.facing,
         jumpBuffer: source.jumpBuffer,
         jumpCooldown: source.jumpCooldown,
@@ -271,7 +292,9 @@ function simulateStep(source: SimState, pressJump: boolean, allRects: Rect[], le
 
     // Rally applies gravity before its player-control hook.
     s.vy += GRAVITY * dt;
-    const grounded = isGrounded(s, rects);
+    const ground = groundOf(s, rects);
+    const grounded = ground !== null;
+    const carrier = ground && ground.vx !== 0 ? ground : null;
     const pushingWall = wallInFront(s, rects);
 
     if (pushingWall && grounded && s.vy >= 0) {
@@ -303,7 +326,7 @@ function simulateStep(source: SimState, pressJump: boolean, allRects: Rect[], le
 
     // Axis-separated collision, as the platform engine does.
     const oldX = s.x;
-    let nextX = s.x + s.vx * dt;
+    let nextX = s.x + (s.vx + s.carryVx + (carrier ? carrier.vx : 0)) * dt;
     for (let i = 0; i < rects.length; i++) {
         const rect = rects[i];
         if (!overlapsAt(nextX, s.y, rect)) continue;
@@ -316,6 +339,7 @@ function simulateStep(source: SimState, pressJump: boolean, allRects: Rect[], le
         if (nextX > oldX) nextX = rect.left - PLAYER_W / 2;
         else if (nextX < oldX) nextX = rect.right + PLAYER_W / 2;
         if (!(rect.trampoline >= 0 && rect.skin === "horizontal-trampoline")) s.vx = 0;
+        s.carryVx = 0;
     }
     s.x = nextX;
 
@@ -342,6 +366,20 @@ function simulateStep(source: SimState, pressJump: boolean, allRects: Rect[], le
         }
     }
     s.y = nextY;
+
+    // Leaving a moving platform keeps its speed, landing on one makes it relative.
+    const after = groundOf(s, rects);
+    const landed = after && (after.vx !== 0 || after.vy !== 0) ? after : null;
+    const left = ground && (ground.vx !== 0 || ground.vy !== 0) ? ground : null;
+    if (left !== landed) {
+        if (left) {
+            s.carryVx += left.vx;
+            if (!landed) s.vy += left.vy;
+        }
+        if (landed) s.carryVx -= landed.vx;
+    }
+    const carryDec = (after ? CARRY_GROUND_DEC : CARRY_AIR_DEC) * dt;
+    s.carryVx = Math.sign(s.carryVx) * Math.max(0, Math.abs(s.carryVx) - carryDec);
 
     // Checkpoints are crossed one at a time, like in GMRally.updateCheckpoint.
     if (overlapsCheckpoint(s, level.checkpoints[s.checkpoint + 1])) s.checkpoint++;
@@ -392,6 +430,7 @@ function planFirstJump(player: BotPlayerState, data: Data, now: number, level: B
         x: player.x,
         y: player.y,
         vx: player.vx,
+        carryVx: player.carryVx ?? 0,
         vy: player.vy,
         facing: player.facing < 0 ? -1 : 1,
         jumpBuffer: 0,
