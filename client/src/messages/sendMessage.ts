@@ -38,6 +38,9 @@ export const msgtypes = (async function() {
 	const ServerVersion = root.lookupType("game.ServerVersion");
 
 	const socket = new WebSocket(window.SERVER_ADDRESS);
+	// Receive ArrayBuffers: the default Blob needs an async read that delays
+	// every game packet (tens of ms) and so the whole input/state round trip.
+	socket.binaryType = "arraybuffer";
 
 	await new Promise<void>((resolve, reject) => {
 		socket.addEventListener("open", () => {
@@ -45,10 +48,10 @@ export const msgtypes = (async function() {
 		});
 
 		let firstMessage = true;
-		socket.addEventListener("message", async (event: MessageEvent) => {
+		socket.addEventListener("message", (event: MessageEvent<ArrayBuffer>) => {
 			try {
+				const buffer = new Uint8Array(event.data);
 				if (firstMessage) {
-					const buffer = new Uint8Array(await event.data.arrayBuffer());
 					const msg = ServerVersion.decode(buffer);
 					if (msg.versionCode !== window.VERSION_CODE) {
 						alert("Please update Ayke");
@@ -62,8 +65,9 @@ export const msgtypes = (async function() {
 					askCreateAccount();
 					resolve();
 					firstMessage = false;
+					// The version message is not a ServerMessage.
+					return;
 				}
-				const buffer = new Uint8Array(await event.data.arrayBuffer());
 				const msg = ServerMessage.decode(buffer);
 
 				if (msg.message === 'timeDeltaDate') {

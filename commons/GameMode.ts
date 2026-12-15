@@ -39,14 +39,6 @@ const AVG_DURATION_FACTOR = 0.3;
 const MAX_EXEC_TIME = 20;
 
 
-let data: any = [];
-setInterval(() => {
-	/*console.clear();
-	console.log(data);
-	for (let i of data) 
-		console.log(i);*/
-}, 5000);
-
 export abstract class GameMode {
 	private avgDuration = 1; // 1ms
 
@@ -105,7 +97,6 @@ export abstract class GameMode {
 		produceFinish: boolean = false,
 		rng: GameRandomGenerator | null
 	) {
-		data.push(`Call duration ${duration.toFixed(3)}`);
 		let execTimeLeft = MAX_EXEC_TIME;
 		let uniqueIteration = true;
 		while (duration > GameMode.MAX_DT) {
@@ -125,7 +116,6 @@ export abstract class GameMode {
 			
 			// Update avgDuration
 			const taken = performance.now() - begin;
-			data.push(`loop ${taken.toFixed(1)} avg=${this.avgDuration.toFixed(1)} dt=${(1000*dt).toFixed(1)} n=${(duration / Math.ceil(execTimeLeft / this.avgDuration)).toFixed(1)} left=${execTimeLeft}`);
 			this.avgDuration = (
 				this.avgDuration * (1 - AVG_DURATION_FACTOR)
 				+ taken * AVG_DURATION_FACTOR
@@ -146,7 +136,6 @@ export abstract class GameMode {
 				this.avgDuration * (1 - AVG_DURATION_FACTOR)
 				+ taken * AVG_DURATION_FACTOR
 			);
-			data.push(`took ${taken.toFixed(1)}`);
 			return r;
 		}
 
