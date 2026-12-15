@@ -176,6 +176,9 @@ interface LevelDef {
 	subCheckpoints: CheckpointDef[];
 }
 
+/** Grid-space copies of LEVELS, as written below (read by the level editor). */
+const LEVEL_SOURCES: LevelDef[] = [];
+
 /** Maps are static and known to all peers; their geometry is never sent in snapshots. */
 const LEVELS = (function(){
 	const LEVELS: LevelDef[] = [
@@ -527,75 +530,98 @@ const LEVELS = (function(){
 		},
 
 		{
-			// A canyon that steps down: a mud pool with a box to hop over it, two pits,
-			// a high road, and a spring up the final cliff.
+			// Climb out of the start shaft, then a high road of hops over a long mud lane,
+			// a drop down a shaft into the canyon floor, and a wall-jump climb to the finish.
 			name: "Muddy Canyon",
 			spawnX: 0,
 			spawnY: 0,
-			finishX: 125*GRID_SIZE,
+			finishX: 79*GRID_SIZE,
 			deathY: 1024,
 			platforms: [
-				{ x: -3, y: -2, w: 3, h: 34, skin: 'grass' }, // start wall: nobody falls off the start
-				{ x: 0, y: 8, w: 25, h: 24, skin: 'grass' },
-				{ x: 10, y: 7, w: 1, h: 1, skin: 'box' },
-				{ x: 16, y: 6, w: 2, h: 2, skin: 'box' },
-				// Mud pool set into the ground.
-				{ x: 25, y: 11, w: 5, h: 21, skin: 'grass' },
-				{ x: 30, y: 11, w: 7, h: 1, skin: 'mud', mud: 90 },
-				{ x: 30, y: 12, w: 7, h: 20, skin: 'grass' },
-				{ x: 37, y: 11, w: 13, h: 21, skin: 'grass' },
-				{ x: 28, y: 10, w: 1, h: 1, skin: 'box' },
-				{ x: 32, y: 8, w: 2, h: 1, skin: 'box' },
-				{ x: 44, y: 10, w: 1, h: 1, skin: 'box' },
-				// First pit, then a high road over the lower lane.
-				{ x: 54, y: 13, w: 26, h: 19, skin: 'grass' },
-				{ x: 58, y: 11, w: 1, h: 2, skin: 'box' },
-				{ x: 60, y: 9, w: 12, h: 1, skin: 'box' },
-				{ x: 75, y: 12, w: 1, h: 1, skin: 'box' },
-				// Second pit, then the spring up the final cliff.
-				{ x: 85, y: 15, w: 15, h: 17, skin: 'grass' },
-				{ x: 91, y: 14, w: 1, h: 1, skin: 'box' },
-				{ x: 98, y: 14, w: 2, h: 1, skin: 'vertical-trampoline', trampoline: 1450 },
-				{ x: 100, y: 7, w: 25, h: 25, skin: 'grass' },
-				{ x: 108, y: 5, w: 2, h: 2, skin: 'box' },
-				{ x: 115, y: 6, w: 1, h: 1, skin: 'box' },
+				{ x: -3, y: -4, w: 3, h: 54, skin: 'grass' }, // start wall: nobody falls off the start
+				{ x: 0, y: 14, w: 7, h: 36, skin: 'grass' },
+				{ x: 7, y: 5, w: 1, h: 9, skin: 'box' },
+				{ x: 7, y: 14, w: 38, h: 1, skin: 'mud', mud: 80 },
+				{ x: 7, y: 15, w: 38, h: 35, skin: 'grass' },
+				{ x: 4, y: 2, w: 1, h: 9, skin: 'box' },
+				{ x: 7, y: 4, w: 8, h: 1, skin: 'grass' },
+				{ x: 18, y: 2, w: 3, h: 1, skin: 'box' },
+				{ x: 24, y: -1, w: 1, h: 1, skin: 'box' },
+				{ x: 27, y: -4, w: 2, h: 1, skin: 'vertical-trampoline', trampoline: 1000 },
+				{ x: 31, y: -7, w: 1, h: 1, skin: 'box' },
+				{ x: 45, y: 14, w: 7, h: 36, skin: 'grass' },
+				{ x: 49, y: 13, w: 1, h: 1, skin: 'box' },
+				{ x: 52, y: 30, w: 25, h: 20, skin: 'grass' },
+				{ x: 54, y: 14, w: 1, h: 12, skin: 'box' },
+				{ x: 55, y: 14, w: 3, h: 1, skin: 'box' },
+				{ x: 55, y: 13, w: 3, h: 1, skin: 'mud', mud: 80 },
+				{ x: 58, y: -8, w: 1, h: 23, skin: 'box' },
+				{ x: 73, y: 12, w: 1, h: 15, skin: 'box' },
+				{ x: 77, y: 14, w: 3, h: 36, skin: 'grass' },
+				{ x: 62, y: 29, w: 1, h: 1, skin: 'box' },
 			],
 			items: [
-				{x: 5, y: 7},
-				{x: 13, y: 7},
-				{x: 14, y: 6},
-				{x: 20, y: 7},
-				{x: 27, y: 10},
-				{x: 32, y: 6},
-				{x: 33, y: 6},
-				{x: 31, y: 10},
-				{x: 35, y: 10},
-				{x: 41, y: 10},
-				{x: 47, y: 10},
-				{x: 52, y: 9},
-				{x: 62, y: 8},
-				{x: 65, y: 8},
-				{x: 68, y: 8},
-				{x: 63, y: 12},
-				{x: 67, y: 12},
-				{x: 71, y: 12},
-				{x: 82, y: 11},
-				{x: 88, y: 14},
-				{x: 94, y: 14},
-				{x: 96, y: 14},
-				{x: 104, y: 6},
-				{x: 112, y: 6},
-				{x: 119, y: 6},
-				// More boxes: items show up more often.
-				{x: 2, y: 7}, {x: 8, y: 7}, {x: 10, y: 6}, {x: 16, y: 5}, {x: 17, y: 5}, {x: 23, y: 7}, {x: 26, y: 10}, {x: 29, y: 10}, {x: 38, y: 10}, {x: 44, y: 9}, {x: 49, y: 10}, {x: 56, y: 12}, {x: 58, y: 10}, {x: 70, y: 8}, {x: 75, y: 11}, {x: 77, y: 12}, {x: 79, y: 12}, {x: 86, y: 14}, {x: 91, y: 13}, {x: 92, y: 14}, {x: 102, y: 6}, {x: 108, y: 4}, {x: 109, y: 4}, {x: 115, y: 5}, {x: 117, y: 6}, {x: 122, y: 6},
+				{x: 55, y: 10},
+				{x: 56, y: 10},
+				{x: 57, y: 10},
+				{x: 50, y: 13},
+				{x: 53, y: 14},
+				{x: 53, y: 16},
+				{x: 53, y: 18},
+				{x: 53, y: 20},
+				{x: 53, y: 22},
+				{x: 53, y: 25},
+				{x: 52, y: 29},
+				{x: 9, y: 13},
+				{x: 11, y: 13},
+				{x: 13, y: 13},
+				{x: 15, y: 13},
+				{x: 17, y: 13},
+				{x: 19, y: 13},
+				{x: 22, y: 13},
+				{x: 25, y: 13},
+				{x: 29, y: 13},
+				{x: 33, y: 13},
+				{x: 37, y: 13},
+				{x: 41, y: 13},
+				{x: 45, y: 13},
+				{x: 49, y: 12},
+				{x: 4, y: 13},
+				{x: 4, y: 12},
+				{x: 4, y: 11},
+				{x: 6, y: 10},
+				{x: 6, y: 8},
+				{x: 6, y: 6},
+				{x: 13, y: 3},
+				{x: 5, y: 2},
+				{x: 56, y: 28},
+				{x: 60, y: 28},
+				{x: 64, y: 28},
+				{x: 68, y: 28},
+				{x: 72, y: 29},
+				{x: 72, y: 27},
+				{x: 63, y: 26},
+				{x: 62, y: 28},
+				{x: 55, y: 11},
+				{x: 56, y: 11},
+				{x: 57, y: 11},
+				{x: 55, y: 12},
+				{x: 56, y: 12},
+				{x: 57, y: 12},
 			],
 			checkpoints: [
-				{ x: 0, y: 4, w: 1, h: 4 },
-				// Taller: players arrive from above (over the box, across the pit, off the high road).
-				{ x: 40, y: 3, w: 1, h: 8 },
-				{ x: 55, y: 5, w: 1, h: 8 },
-				{ x: 87, y: 6, w: 1, h: 9 },
-				{ x: 124.5, y: -5, w: 1, h: 12 },
+				{x: 0, y: 10, w: 1, h: 4},
+				// Top of the start shaft: the only way out of the start.
+				{x: 8, y: -2, w: 1, h: 6},
+				// From the high road down to the mud lane: both routes cross it.
+				{x: 19, y: -6, w: 1, h: 20},
+				// Back together before the canyon, tall enough for players falling off the high road.
+				{x: 46, y: -8, w: 1, h: 22},
+				// Bottom of the shaft down to the canyon floor.
+				{x: 52, y: 26, w: 2, h: 4},
+				// Under the hanging column, at the foot of the final climb.
+				{x: 73, y: 27, w: 1, h: 3},
+				{x: 78.5, y: -5, w: 1, h: 19},
 			],
 			subCheckpoints: [],
 		}
@@ -603,44 +629,51 @@ const LEVELS = (function(){
 	];
 
 
-	// Work levels
-	for (const level of LEVELS) {
-		// Platform definitions use grid-space top-left coordinates; checkpoints do too.
-		// Convert to world-space coordinates, keeping checkpoint x/y as the top-left.
-		for (const p of level.platforms) {
-			p.x *= GRID_SIZE;
-			p.y *= GRID_SIZE;
-			p.w *= GRID_SIZE;
-			p.h *= GRID_SIZE;
-			p.x += p.w / 2;
-			p.y += p.h / 2;
-		}
+	LEVEL_SOURCES.push(...LEVELS.map(level => structuredClone(level)));
+	return LEVELS.map(prepareLevel);
+})();
 
-		for (const cp of [...level.checkpoints, ...level.subCheckpoints]) {
-			cp.x *= GRID_SIZE;
-			cp.y *= GRID_SIZE;
-			cp.w = (cp.w ?? 1) * GRID_SIZE;
-			cp.h = (cp.h ?? 1) * GRID_SIZE;
-			if (cp.spawn) cp.spawn = { dx: cp.spawn.dx * GRID_SIZE, dy: cp.spawn.dy * GRID_SIZE };
-		}
-
-		for (const i of level.items) {
-			i.x = GRID_SIZE * (i.x + .5);
-			i.y = GRID_SIZE * (i.y + .5);
-		}
-
-		// The camera never shows more than CAMERA_GROUND_DEPTH rows below the lowest
-		// ground surface (ground platforms are deep enough to fill that area).
-		const lowestGroundTop = Math.max(...level.platforms
-			.filter(p => (p.skin ?? 'grass') === 'grass')
-			.map(p => p.y - p.h / 2));
-		level.cameraBottom = lowestGroundTop + CAMERA_GROUND_DEPTH * GRID_SIZE;
-		// deathY is in world pixels: a player dies once fully out of the camera's reach.
-		level.deathY = Math.max(level.deathY, level.cameraBottom + PLAYER_H);
+/**
+ * Converts a level written in grid space (platforms, checkpoints and items as
+ * top-left grid cells) into world space. Returns a new object.
+ */
+function prepareLevel(source: LevelDef): LevelDef {
+	const level = structuredClone(source);
+	// Platform definitions use grid-space top-left coordinates; checkpoints do too.
+	// Convert to world-space coordinates, keeping checkpoint x/y as the top-left.
+	for (const p of level.platforms) {
+		p.x *= GRID_SIZE;
+		p.y *= GRID_SIZE;
+		p.w *= GRID_SIZE;
+		p.h *= GRID_SIZE;
+		p.x += p.w / 2;
+		p.y += p.h / 2;
 	}
 
-	return LEVELS;
-})();
+	for (const cp of [...level.checkpoints, ...level.subCheckpoints]) {
+		cp.x *= GRID_SIZE;
+		cp.y *= GRID_SIZE;
+		cp.w = (cp.w ?? 1) * GRID_SIZE;
+		cp.h = (cp.h ?? 1) * GRID_SIZE;
+		if (cp.spawn) cp.spawn = { dx: cp.spawn.dx * GRID_SIZE, dy: cp.spawn.dy * GRID_SIZE };
+	}
+
+	for (const i of level.items) {
+		i.x = GRID_SIZE * (i.x + .5);
+		i.y = GRID_SIZE * (i.y + .5);
+	}
+
+	// The camera never shows more than CAMERA_GROUND_DEPTH rows below the lowest
+	// ground surface (ground platforms are deep enough to fill that area).
+	const groundTops = level.platforms
+		.filter(p => (p.skin ?? 'grass') === 'grass')
+		.map(p => p.y - p.h / 2);
+	const lowestGroundTop = groundTops.length > 0 ? Math.max(...groundTops) : 16 * GRID_SIZE;
+	level.cameraBottom = lowestGroundTop + CAMERA_GROUND_DEPTH * GRID_SIZE;
+	// deathY is in world pixels: a player dies once fully out of the camera's reach.
+	level.deathY = Math.max(level.deathY, level.cameraBottom + PLAYER_H);
+	return level;
+}
 
 /** All game rectangles use center coordinates: (x, y) is the center. */
 function overlapsCenter(
@@ -1223,6 +1256,10 @@ class ClientData {
 	firstFrame = true;
 	readonly html: HTMLDivElement;
 	readonly camera = new Camera();
+	/** Level editor: free camera replacing the follow camera, and no HUD. */
+	editorView: { x: number; y: number; scale: number } | null = null;
+	/** Camera of the last drawn frame (world point at the screen center, zoom). */
+	drawnView = { x: 0, y: 0, scale: Camera.SCALE };
 	readonly backdrop = new gfx.RallyBackdrop();
 	readonly fx = new gfx.ParticleSystem();
 	private lastLevel = -1;
@@ -2254,7 +2291,10 @@ export class GMRally extends GameMode {
 	// from the last server snapshot and are corrected by the next one.
 	/** Rapier world of the current level (null while Rapier's WASM is loading). */
 	private physics: RallyPhysics | null = null;
-	private physicsLevel = -1;
+	private physicsLevel = "";
+	/** Level edited in the level editor; replaces LEVELS[levelIndex] (levelIndex then only picks the theme). */
+	private customLevel: LevelDef | null = null;
+	private customRevision = 0;
 	/** Resolves once the physics world exists. */
 	readonly engineReady: Promise<void>;
 	private readonly isClient: boolean;
@@ -2288,11 +2328,11 @@ export class GMRally extends GameMode {
 	/** Build (or rebuild, after a level change) the Rapier world of the current level. */
 	private ensurePhysics(): RallyPhysics | null {
 		if (!isRapierReady()) return null;
-		if (this.physics && this.physicsLevel === this.levelIndex) return this.physics;
+		if (this.physics && this.physicsLevel === this.levelKey()) return this.physics;
 		this.physics?.dispose();
 		const level = this.currentLevel();
 		this.physics = new RallyPhysics(level.platforms, level.items, BOX_SIZE, this.levelTime);
-		this.physicsLevel = this.levelIndex;
+		this.physicsLevel = this.levelKey();
 		this.refreshBodies();
 		return this.physics;
 	}
@@ -2417,7 +2457,78 @@ export class GMRally extends GameMode {
 		return Array.from({ length: count }, () => 0);
 	}
 
-	currentLevel(): LevelDef { return LEVELS[normalizeLevelIndex(this.levelIndex)]; }
+	currentLevel(): LevelDef { return this.customLevel ?? LEVELS[normalizeLevelIndex(this.levelIndex)]; }
+
+	/** Identifies the level geometry, for the caches built from it. */
+	private levelKey(): string {
+		return this.customLevel ? `custom:${this.customRevision}` : `level:${this.levelIndex}`;
+	}
+
+	/* ---------------------------- Level editor ---------------------------- */
+
+	/** Hooks used by the level editor (draft/rallyEditor), never by a real match. */
+	static readonly EDITOR = {
+		GRID_SIZE,
+		PLAYER_W,
+		PLAYER_H,
+		BOX_SIZE,
+		THEME_COUNT: gfx.THEME_COUNT,
+		/** The game's levels, in grid space (as written in LEVELS). */
+		levels: (): LevelDef[] => LEVEL_SOURCES.map(level => structuredClone(level)),
+		/** A one-player local game on a grid-space level. */
+		create: (source: LevelDef, theme: number) => {
+			const game = new GMRally(1, true, 0);
+			game.levelIndex = theme;
+			game.setEditorLevel(source);
+			const data = new ClientData([null]);
+			game.editorRestart(firstCheckpointPosition(game.currentLevel()));
+			return { game, data, html: data.html };
+		},
+	};
+
+	/** Replaces the level (grid space) while the game runs: everything in it keeps its state. */
+	setEditorLevel(source: LevelDef, theme = this.levelIndex) {
+		this.customLevel = prepareLevel(source);
+		this.customRevision++;
+		this.levelIndex = theme;
+		const items = this.customLevel.items.length;
+		this.boxCooldowns = Array.from({ length: items }, (_, i) => this.boxCooldowns[i] ?? 0);
+		const checkpoints = this.customLevel.checkpoints.length;
+		for (const p of this.players) {
+			if (p.checkpoint >= checkpoints) p.checkpoint = checkpoints - 1;
+			if (p.subCheckpoint >= this.customLevel.subCheckpoints.length) p.subCheckpoint = -1;
+		}
+		this.ensurePhysics();
+	}
+
+	/**
+	 * Restarts the test run with the player at (x, y) (world space, center):
+	 * race clock, laps, items and hazards are reset. Progress starts at the
+	 * last checkpoint whose left edge is behind the player.
+	 */
+	editorRestart(at: { x: number; y: number }) {
+		const level = this.currentLevel();
+		this.levelTime = 0;
+		this.phase = PHASE_RACING;
+		this.intermission = 0;
+		this.finishCount = 0;
+		this.hazards = [];
+		this.boxCooldowns = level.items.map(() => 0);
+		this.players.forEach(p => {
+			p.resetForLevel(at.x, at.y);
+			let checkpoint = 0;
+			level.checkpoints.forEach((cp, i) => { if (i < level.checkpoints.length - 1 && cp.x <= at.x) checkpoint = i; });
+			p.checkpoint = level.checkpoints.length > 0 ? checkpoint : -1;
+		});
+		this.physics?.setTime(0);
+		this.refreshBodies();
+	}
+
+	/** World position of the player's feet, and whether the run is still going. */
+	editorPlayer(): { x: number; y: number; vx: number; vy: number; checkpoint: number; laps: number; done: boolean } {
+		const p = this.players[0];
+		return { x: p.x, y: p.y, vx: p.vx + p.carryVx, vy: p.vy, checkpoint: p.checkpoint, laps: p.lapsCompleted, done: this.phase === PHASE_DONE };
+	}
 
 	private getEntitiesOf<T extends Entity>(type: abstract new (...args: any[]) => T): T[] {
 		return this.hazards.filter((hazard): hazard is T & Hazard => hazard instanceof type);
@@ -3598,18 +3709,21 @@ export class GMRally extends GameMode {
 		data.update(this, playerIdx);
 
 		const level = this.currentLevel();
-		const cam = data.camera.getCoords();
+		const editor = data.editorView;
+		const cam = editor ?? data.camera.getCoords();
+		const scale = editor?.scale ?? Camera.SCALE;
+		data.drawnView = { x: cam.x, y: cam.y, scale };
 		const groundRef = firstCheckpointPosition(level).y;
 		data.backdrop.draw(ctx, WIDTH, HEIGHT, this.levelIndex, cam.x, cam.y, groundRef, this.cloudStep);
 
-		const shake = data.getShake();
+		const shake = editor ? { x: 0, y: 0 } : data.getShake();
 		ctx.save();
 		ctx.translate(WIDTH / 2 + shake.x, HEIGHT / 2 + shake.y);
-		ctx.scale(Camera.SCALE, Camera.SCALE);
+		ctx.scale(scale, scale);
 		ctx.translate(-cam.x, -cam.y);
 
-		const halfViewW = WIDTH / 2 / Camera.SCALE + 64;
-		const halfViewH = HEIGHT / 2 / Camera.SCALE + 64;
+		const halfViewW = WIDTH / 2 / scale + 64;
+		const halfViewH = HEIGHT / 2 / scale + 64;
 		const view = { left: cam.x - halfViewW, right: cam.x + halfViewW, top: cam.y - halfViewH, bottom: cam.y + halfViewH };
 
 		data.backdrop.drawAbyss(ctx, this.levelIndex, view.left, view.right, level.deathY);
@@ -3627,6 +3741,7 @@ export class GMRally extends GameMode {
 		gfx.drawSpeedLines(ctx, WIDTH, HEIGHT, boost, local.facing, data.visualTime);
 		data.backdrop.drawCloudShade(ctx, WIDTH, HEIGHT, gfx.sunOcclusion(this.levelIndex, this.cloudStep));
 		data.backdrop.drawVignette(ctx, WIDTH, HEIGHT);
+		if (editor) return;
 
 		data.drawHud(ctx, this, playerIdx);
 		data.drawItemRoulette(ctx, this, playerIdx, imageLoader);
@@ -3675,16 +3790,16 @@ export class GMRally extends GameMode {
 		}
 	}
 
-	private groundShadeCache: { level: number; map: gfx.GroundShadeMap | null } | null = null;
+	private groundShadeCache: { level: string; map: gfx.GroundShadeMap | null } | null = null;
 
 	/** Shade map of the current level's static ground, built once per level. */
 	private getGroundShadeMap(): gfx.GroundShadeMap | null {
-		if (this.groundShadeCache?.level === this.levelIndex) return this.groundShadeCache.map;
+		if (this.groundShadeCache?.level === this.levelKey()) return this.groundShadeCache.map;
 		const ground = this.currentLevel().platforms
 			.filter(p => !p.move && ((p.skin ?? 'grass') === 'grass' || p.skin === 'mud'))
 			.map(p => ({ left: p.x - p.w / 2, top: p.y - p.h / 2, width: p.w, height: p.h }));
 		const map = ground.length > 0 ? new gfx.GroundShadeMap(ground, GRID_SIZE) : null;
-		this.groundShadeCache = { level: this.levelIndex, map };
+		this.groundShadeCache = { level: this.levelKey(), map };
 		return map;
 	}
 

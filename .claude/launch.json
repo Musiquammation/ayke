@@ -20,6 +20,16 @@
         "server/server.ts"
       ],
       "port": 8020
+    },
+    {
+      "name": "rally-editor",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "draft/rallyEditor/vite.config.ts"
+      ],
+      "port": 5174
     }
   ]
 }

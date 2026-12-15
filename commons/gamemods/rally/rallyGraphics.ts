@@ -93,6 +93,9 @@ const THEMES: RallyTheme[] = [
 	},
 ];
 
+/** Number of sky / ground themes (the level index picks one). */
+export const THEME_COUNT = THEMES.length;
+
 export function getTheme(levelIndex: number): RallyTheme {
 	return THEMES[((levelIndex % THEMES.length) + THEMES.length) % THEMES.length];
 }
