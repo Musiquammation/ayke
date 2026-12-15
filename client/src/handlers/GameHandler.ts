@@ -11,6 +11,7 @@ import { imageLoader } from "./imageLoader";
 import { mobileController } from "../controllers/MobileController";
 import { hasNavigatorMobile, hasNavigatorMouse } from "../dom/clientNavigatorType";
 import { fullScreenHandler } from "./FullScreenHandler";
+import { DebugStats } from "./DebugStats";
 
 const canvas = document.getElementById("play-canvas") as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -79,6 +80,8 @@ class GameHandler {
 	private pingSum = 0;
 	private pingCount = 0;
 	private lastPingUpdate = getNow();
+	private pingText = "";
+	private readonly debugStats = DebugStats.enabled() ? new DebugStats() : null;
 
 	// Ending sequence state variables
 	private finishTimer: number | null = null;
@@ -147,8 +150,9 @@ class GameHandler {
 				? this.pingSum / this.pingCount
 				: 0;
 
-			pingElement.textContent = averagePing.toFixed(1).padStart(4, "0");
+			this.pingText = averagePing.toFixed(1).padStart(4, "0");
 			pingElement.classList.remove('disconnected');
+			this.showPing();
 
 			this.pingSum = 0;
 			this.pingCount = 0;
@@ -156,10 +160,26 @@ class GameHandler {
 		}
 	}
 
+	/** Ping, plus the debug counters when window.DEBUG is set. */
+	private showPing() {
+		if (pingElement.classList.contains('disconnected')) return;
+		const text = this.debugStats
+			? `ping ${this.pingText}ms\n${this.debugStats.report(true)}`
+			: this.pingText;
+		if (pingElement.textContent !== text) pingElement.textContent = text;
+	}
+
 	/**
 	 * Handles data packets received from the server.
 	 */
 	receive(gdata: Uint8Array) {
+		const recvStart = performance.now();
+		const output = this.receivePacket(gdata);
+		this.debugStats?.recv(performance.now() - recvStart);
+		return output;
+	}
+
+	private receivePacket(gdata: Uint8Array) {
 		this.updatePing();
 		const msg = decodeFullMessage(this.protocols.ServerMessage.decode(gdata));
 		
@@ -251,6 +271,7 @@ class GameHandler {
 	 */
 	frame() {
 		if (this.interrupted) return;
+		const frameStart = this.debugStats?.frameStart() ?? 0;
 		
 		const now = getNow();
 		
@@ -321,6 +342,11 @@ class GameHandler {
 			dt,
 			this.finishTimer === null ? 0 : GameHandler.zoomFn(this.finishTimer)
 		);
+
+		if (this.debugStats) {
+			this.debugStats.frameEnd(frameStart);
+			this.showPing();
+		}
 
 		// Loop while handler is active
 		if (_gameHandler) {

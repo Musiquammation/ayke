@@ -1049,6 +1049,7 @@ button.selected:hover {
 	background-color: #000a;
 	font-family: 'Courier New', Courier, monospace;
 	font-size: 1.5vmin;
+	white-space: pre-line;
 }
 
 #game-ping.disconnected {

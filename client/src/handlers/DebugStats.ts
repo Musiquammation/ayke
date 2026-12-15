@@ -1,0 +1,70 @@
+/**
+ * Debug-only performance counters shown under the ping (dev server + window.DEBUG).
+ *
+ * Tells a frame-rate problem from a network one:
+ *  - fps / worst: frames per second and the longest gap between two frames;
+ *  - frame: time spent computing and drawing one frame;
+ *  - recv: time spent handling one server packet (state load + replay).
+ */
+export class DebugStats {
+	private frames = 0;
+	private worstGap = 0;
+	private frameCost = 0;
+	private recvCount = 0;
+	private recvCost = 0;
+	private recvWorst = 0;
+	private prevFrame: number | null = null;
+	private lastReport = performance.now();
+	private text = "";
+
+	/** Only with window.DEBUG and the Vite dev server, never in a built client. */
+	static enabled(): boolean {
+		const env = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env;
+		return !!env?.DEV && !!(window as Window & { DEBUG?: boolean }).DEBUG;
+	}
+
+	/** Call at the start of a frame; returns the start time for frameEnd. */
+	frameStart(): number {
+		const now = performance.now();
+		if (this.prevFrame !== null) this.worstGap = Math.max(this.worstGap, now - this.prevFrame);
+		this.prevFrame = now;
+		this.frames++;
+		return now;
+	}
+
+	frameEnd(start: number) {
+		this.frameCost += performance.now() - start;
+	}
+
+	recv(cost: number) {
+		this.recvCount++;
+		this.recvCost += cost;
+		this.recvWorst = Math.max(this.recvWorst, cost);
+	}
+
+	/** Text refreshed once per second (multi-line). */
+	report(withNetwork: boolean): string {
+		const now = performance.now();
+		const elapsed = now - this.lastReport;
+		if (elapsed < 1000) return this.text;
+
+		const frames = Math.max(1, this.frames);
+		const lines = [
+			`${(this.frames * 1000 / elapsed).toFixed(0)} fps · worst ${this.worstGap.toFixed(0)}ms · frame ${(this.frameCost / frames).toFixed(1)}ms`,
+		];
+		if (withNetwork) {
+			const recvs = Math.max(1, this.recvCount);
+			lines.push(`${(this.recvCount * 1000 / elapsed).toFixed(0)} packets/s · recv ${(this.recvCost / recvs).toFixed(1)}ms (max ${this.recvWorst.toFixed(1)})`);
+		}
+		this.text = lines.join("\n");
+
+		this.frames = 0;
+		this.worstGap = 0;
+		this.frameCost = 0;
+		this.recvCount = 0;
+		this.recvCost = 0;
+		this.recvWorst = 0;
+		this.lastReport = now;
+		return this.text;
+	}
+}

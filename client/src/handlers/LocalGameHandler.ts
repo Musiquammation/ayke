@@ -12,6 +12,7 @@ import { fullScreenHandler } from "./FullScreenHandler";
 import { Bot, generateBot } from "../../../commons/Bot";
 import { getMobile } from "../getMobile";
 import { getPlayerNames } from "../../../commons/playerNames";
+import { DebugStats } from "./DebugStats";
 
 const canvas = document.getElementById("play-canvas") as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -37,6 +38,7 @@ export class LocalGameHandler {
 
 	private finishTimer: number | null = null;
 	private finishResult: FinishGame | null = null;
+	private readonly debugStats = DebugStats.enabled() ? new DebugStats() : null;
 
 	constructor(
 		gamemodeId: string,
@@ -180,6 +182,7 @@ export class LocalGameHandler {
 		if (this.interrupted)
 			return;
 
+		const frameStart = this.debugStats?.frameStart() ?? 0;
 		const now = performance.now();
 		let dt = (now - this.lastTime) / 1000;
 		const realDt = dt; // Keep the real time delta for our 5-second timer
@@ -259,6 +262,13 @@ export class LocalGameHandler {
 			dt,
 			this.finishTimer === null ? 0 : LocalGameHandler.zoomFn(this.finishTimer)
 		);
+
+		if (this.debugStats) {
+			this.debugStats.frameEnd(frameStart);
+			const text = this.debugStats.report(false);
+			const pingElement = document.getElementById("game-ping")!;
+			if (pingElement.textContent !== text) pingElement.textContent = text;
+		}
 
 		requestAnimationFrame(() => this.frame());
 	}
