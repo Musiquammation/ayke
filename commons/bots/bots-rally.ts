@@ -114,7 +114,41 @@ class Data {
     bestProgress = -Infinity;
     lastProgressAt = 0;
     lastLap = -1;
+    /** Search in progress (it may span several frames), null between plans. */
+    search: Search | null = null;
 }
+
+/**
+ * Planning costs about 2000 simulated steps (a few milliseconds), and every bot
+ * replans every PLAN_INTERVAL: all the bots of a game share a budget of
+ * SIMS_PER_SECOND simulated steps (of game time), and a search that does not
+ * fit in a frame goes on during the next ones. Without it, bots that started
+ * together all planned during the same frames: the game stuttered. At 60 fps a frame gets about 3300 steps (~5 ms);
+ * less budget makes the bots plan too late and race clearly worse.
+ */
+const SIMS_PER_SECOND = 200_000;
+/** Most steps a frame can bank (a server tick, longer, may use its whole share). */
+const MAX_BANKED_SIMS = 3_500;
+const simBudget = new WeakMap<GMRally, { time: number; sims: number }>();
+
+/** Steps left for this frame (refilled with the game time since the previous one). */
+function frameBudget(game: GMRally, now: number): { time: number; sims: number } {
+    let budget = simBudget.get(game);
+    if (!budget) {
+        budget = { time: now, sims: MAX_BANKED_SIMS };
+        simBudget.set(game, budget);
+    }
+    if (now !== budget.time) {
+        // A new level restarts its clock: refill as after a 60 fps frame.
+        const refill = (now > budget.time ? now - budget.time : 1 / 60) * SIMS_PER_SECOND;
+        budget.sims = Math.min(budget.sims + refill, Math.max(MAX_BANKED_SIMS, refill));
+        budget.time = now;
+    }
+    return budget;
+}
+
+/** A search older than this (the bot was hit, the budget was short...) is dropped. */
+const MAX_SEARCH_AGE = 0.3;
 
 /** After this long without progress, the bot mixes random jumps into its plan to get unstuck. */
 const STUCK_TIME = 2.5;
@@ -229,14 +263,15 @@ function overlapsCheckpoint(state: SimState, cp: BotLevel["checkpoints"][number]
 const MAX_RUN_SPEED = Math.max(RUN_SPEED, WALL_JUMP_RUN_SPEED) * 1.6;
 
 /**
- * The rectangles a step from x can touch, in their original order: every
- * check below only involves rectangles horizontally within half a player
- * width (plus the wall contact epsilon) of a position between x and the
- * position after this step's horizontal move.
+ * The rectangles a step from any x in [minX, maxX] can touch, in their original
+ * order: every check of simulateStep only involves rectangles horizontally within
+ * half a player width (plus the wall contact epsilon) of a position between x and
+ * the position after the step's horizontal move. Any superset gives the same
+ * result, so one list serves the whole beam of a search step.
  */
-function nearbyRects(x: number, vx: number, rects: Rect[]): Rect[] {
-    const reach = Math.max(Math.abs(vx), MAX_RUN_SPEED) * SIM_DT + PLAYER_W / 2 + CONTACT_EPSILON + 1;
-    const lo = x - reach, hi = x + reach;
+function nearbyRects(minX: number, maxX: number, speed: number, rects: Rect[]): Rect[] {
+    const reach = Math.max(speed, MAX_RUN_SPEED) * SIM_DT + PLAYER_W / 2 + CONTACT_EPSILON + 1;
+    const lo = minX - reach, hi = maxX + reach;
     const near: Rect[] = [];
     for (let i = 0; i < rects.length; i++) {
         const rect = rects[i];
@@ -245,10 +280,23 @@ function nearbyRects(x: number, vx: number, rects: Rect[]): Rect[] {
     return near;
 }
 
-/** Approximate one authoritative Rally physics step for look-ahead planning. */
-function simulateStep(source: SimState, pressJump: boolean, allRects: Rect[], level: BotLevel, step: number): SimState {
-    // Margin for the platform carrying the player and the momentum it gave.
-    const rects = nearbyRects(source.x, Math.abs(source.vx) + Math.abs(source.carryVx) + 200, allRects);
+/** The rectangles nearbyRects keeps for every state of a beam. */
+function beamRects(beam: SimState[], rects: Rect[]): Rect[] {
+    let minX = Infinity, maxX = -Infinity, speed = 0;
+    for (const state of beam) {
+        if (state.x < minX) minX = state.x;
+        if (state.x > maxX) maxX = state.x;
+        // Margin for the platform carrying the player and the momentum it gave.
+        speed = Math.max(speed, Math.abs(state.vx) + Math.abs(state.carryVx) + 200);
+    }
+    return nearbyRects(minX, maxX, speed, rects);
+}
+
+/**
+ * Approximate one authoritative Rally physics step for look-ahead planning.
+ * rects: the platforms near the source (beamRects), in level order.
+ */
+function simulateStep(source: SimState, pressJump: boolean, rects: Rect[], level: BotLevel, step: number): SimState {
     const s: SimState = {
         x: source.x,
         y: source.y,
@@ -418,12 +466,18 @@ function stateKey(state: SimState): number | string {
     return [x, y, vy, state.facing, wall, state.checkpoint, jump].join(":");
 }
 
-/**
- * Beam search through simulated movement states. Returns in how many seconds
- * the best trajectory presses jump first (null: no jump planned); the next
- * planning tick replans from the real authoritative state.
- */
-function planFirstJump(player: BotPlayerState, data: Data, now: number, level: BotLevel): number | null {
+/** A beam search in progress, kept between two frames. */
+interface Search {
+    /** Level time the search plans from. */
+    start: number;
+    level: BotLevel;
+    fields: ((x: number, y: number) => number)[];
+    initial: SimState;
+    beam: SimState[];
+    step: number;
+}
+
+function startSearch(player: BotPlayerState, data: Data, now: number, level: BotLevel): Search | null {
     const fields = checkpointFields(level);
     if (fields.length === 0) return null;
     const initial: SimState = {
@@ -442,18 +496,32 @@ function planFirstJump(player: BotPlayerState, data: Data, now: number, level: B
         jumpsUsed: 0,
         firstJumpStep: -1,
     };
-    const result = (state: SimState | null) =>
-        state && state.firstJumpStep >= 0 ? state.firstJumpStep * SIM_DT : null;
+    return { start: now, level, fields, initial, beam: [initial], step: 0 };
+}
 
-    let beam: SimState[] = [initial];
-    let bestReached: { state: SimState; step: number } | null = null;
-    for (let step = 0; step < SEARCH_STEPS && beam.length; step++) {
-        const rects = getRects(level, now + (step + 1) * SIM_DT);
+/** In how many seconds (after search.start) the trajectory presses jump first; null: no jump. */
+function firstJumpDelay(state: SimState | null): number | null {
+    return state && state.firstJumpStep >= 0 ? state.firstJumpStep * SIM_DT : null;
+}
+
+/**
+ * Beam search through simulated movement states, run step by step while
+ * budget.sims lasts. Returns undefined while unfinished, otherwise in how many
+ * seconds (after search.start) the best trajectory presses jump first (null: no
+ * jump planned); the next planning tick replans from the real authoritative state.
+ */
+function continueSearch(search: Search, budget: { sims: number }): number | null | undefined {
+    const { level, fields, initial } = search;
+    while (search.step < SEARCH_STEPS && search.beam.length) {
+        if (budget.sims <= 0) return undefined;
+        const step = search.step;
+        const rects = beamRects(search.beam, getRects(level, search.start + (step + 1) * SIM_DT));
         const deduplicated = new Map<number | string, { state: SimState; score: number }>();
-        for (const state of beam) {
-            const actions = state.jumpCooldown <= 0 ? [false, true] : [false];
-            for (const action of actions) {
-                const next = simulateStep(state, action, rects, level, step);
+        for (const state of search.beam) {
+            const actionCount = state.jumpCooldown <= 0 ? 2 : 1;
+            budget.sims -= actionCount;
+            for (let a = 0; a < actionCount; a++) {
+                const next = simulateStep(state, a === 1, rects, level, step);
                 if (!Number.isFinite(next.x) || !Number.isFinite(next.y)) continue;
                 if (next.y > level.deathY) continue;
                 const score = scoreState(next, initial, level, fields);
@@ -465,19 +533,19 @@ function planFirstJump(player: BotPlayerState, data: Data, now: number, level: B
         const sorted = [...deduplicated.values()].sort((a, b) => b.score - a.score);
         // Reaching the next checkpoint early is the strongest signal: take the first depth that does.
         const reached = sorted.find(entry => entry.state.checkpoint > initial.checkpoint);
-        if (reached && !bestReached) bestReached = { state: reached.state, step };
-        if (bestReached) return result(bestReached.state);
-        beam = sorted.slice(0, BEAM_WIDTH).map(entry => entry.state);
+        if (reached) return firstJumpDelay(reached.state);
+        search.beam = sorted.slice(0, BEAM_WIDTH).map(entry => entry.state);
+        search.step++;
     }
 
     // Otherwise follow the best trajectory found within the horizon.
     let best: SimState | null = null;
     let bestScore = -Infinity;
-    for (const state of beam) {
+    for (const state of search.beam) {
         const score = scoreState(state, initial, level, fields);
         if (score > bestScore) { bestScore = score; best = state; }
     }
-    return result(best);
+    return firstJumpDelay(best);
 }
 
 function shouldUseItem(game: GMRally, player: BotPlayerState, playerIdx: number): boolean {
@@ -553,13 +621,17 @@ const method = runner((game, data, playerIdx) => {
 
     // The physics search is deliberately throttled; between planning ticks the
     // authoritative game continues normally and the next plan starts from reality.
-    if (now - data.lastPlanAt >= PLAN_INTERVAL || now < data.lastPlanAt) {
+    // A search can span several frames (shared budget): drop it when stale.
+    if (data.search && (stuck || now < data.search.start || now - data.search.start > MAX_SEARCH_AGE || data.search.level !== level)) {
+        data.search = null;
+    }
+    const planDue = now - data.lastPlanAt >= PLAN_INTERVAL || now < data.lastPlanAt;
+    if (planDue && !data.search) {
         data.lastPlanAt = now;
         if (stuck) {
             data.scheduledJumpAt = Math.random() < STUCK_JUMP_CHANCE ? now : null;
         } else {
-            const delay = planFirstJump(player, data, now, level);
-            data.scheduledJumpAt = delay === null ? null : now + delay;
+            data.search = startSearch(player, data, now, level);
         }
         // Give the planner another chance after a burst of random moves.
         if (stuck && now - data.lastProgressAt > STUCK_TIME + 1.5) {
@@ -567,6 +639,15 @@ const method = runner((game, data, playerIdx) => {
             data.bestProgress = progress;
         }
     }
+    if (data.search) {
+        const search = data.search;
+        const delay = continueSearch(search, frameBudget(game, now));
+        if (delay !== undefined) {
+            data.search = null;
+            data.scheduledJumpAt = delay === null ? null : search.start + delay;
+        }
+    }
+
     // Press at the planned instant (between two planning ticks if needed).
     if (data.scheduledJumpAt !== null && now + 1e-6 >= data.scheduledJumpAt) {
         inputs.push(INPUTS.jump);

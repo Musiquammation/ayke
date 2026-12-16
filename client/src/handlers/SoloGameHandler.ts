@@ -9,6 +9,7 @@ import Prando from "prando";
 import { sendMessage } from "../messages/sendMessage";
 import { hasNavigatorMobile, hasNavigatorMouse } from "../dom/clientNavigatorType";
 import { fullScreenHandler } from "./FullScreenHandler";
+import { DebugStats } from "./DebugStats";
 
 const canvas = document.getElementById("play-canvas") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -26,6 +27,8 @@ export class SoloGameHandler {
 	private Input: any;
 	private readonly clientData: Uint8Array;
 	private readonly seed: number;
+	private readonly stats = new DebugStats();
+	private readonly pingElement = document.getElementById("game-ping")!;
 
 	constructor(
 		private readonly gamemodeId: string,
@@ -59,7 +62,7 @@ export class SoloGameHandler {
 			this.allowsMobile = false;
 		}
 
-		document.getElementById("game-ping")!.innerText = "";
+		this.pingElement.textContent = "";
 	}
 
 	async start() {
@@ -130,6 +133,7 @@ export class SoloGameHandler {
 		if (this.interrupted)
 			return;
 
+		const frameStart = this.stats.frameStart();
 		const now = performance.now();
 		const dt = (now - this.lastTime) / 1000;
 
@@ -172,6 +176,10 @@ export class SoloGameHandler {
 		}
 
 		this.draw(dt);
+
+		this.stats.frameEnd(frameStart);
+		const text = this.stats.display(null);
+		if (this.pingElement.textContent !== text) this.pingElement.textContent = text;
 
 		this.clock += dt;
 		requestAnimationFrame(() => this.frame());

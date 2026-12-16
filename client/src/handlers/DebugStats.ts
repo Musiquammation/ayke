@@ -1,5 +1,11 @@
 /**
- * Debug-only performance counters shown under the ping (dev server + window.DEBUG).
+ * Frame counters shown in the bottom-right corner (#game-ping).
+ *
+ * Without debug, only the frame rate (and the ping in multiplayer) is shown:
+ *   30FPS
+ *   10.1ms
+ *
+ * With debug (dev server + window.DEBUG), the full counters are shown.
  *
  * Tells a frame-rate problem from a network one:
  *  - fps / worst: frames per second and the longest gap between two frames;
@@ -16,6 +22,8 @@ export class DebugStats {
 	private prevFrame: number | null = null;
 	private lastReport = performance.now();
 	private text = "";
+	private fps = 0;
+	readonly debug = DebugStats.enabled();
 
 	/** Only with window.DEBUG and the Vite dev server, never in a built client. */
 	static enabled(): boolean {
@@ -33,6 +41,7 @@ export class DebugStats {
 	}
 
 	frameEnd(start: number) {
+		if (!this.debug) return;
 		this.frameCost += performance.now() - start;
 	}
 
@@ -40,6 +49,27 @@ export class DebugStats {
 		this.recvCount++;
 		this.recvCost += cost;
 		this.recvWorst = Math.max(this.recvWorst, cost);
+	}
+
+	/** Compact text: "30FPS" then the ping ("10.1ms") when given. */
+	compact(pingMs: number | null): string {
+		const now = performance.now();
+		const elapsed = now - this.lastReport;
+		if (elapsed >= 1000) {
+			this.fps = this.frames * 1000 / elapsed;
+			this.frames = 0;
+			this.lastReport = now;
+		}
+		return pingMs === null
+			? `${this.fps.toFixed(0)}FPS`
+			: `${this.fps.toFixed(0)}FPS\n${pingMs.toFixed(1)}ms`;
+	}
+
+	/** Compact text without debug, full counters with it. */
+	display(pingMs: number | null): string {
+		if (!this.debug) return this.compact(pingMs);
+		const full = this.report(pingMs !== null);
+		return pingMs === null ? full : `ping ${pingMs.toFixed(1)}ms\n${full}`;
 	}
 
 	/** Text refreshed once per second (multi-line). */

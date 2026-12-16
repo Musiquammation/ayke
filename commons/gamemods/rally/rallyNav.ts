@@ -23,17 +23,27 @@ export interface NavLevel {
 	checkpoints: { x: number; y: number; w?: number; h?: number }[];
 }
 
-/**
- * Gravity-aware geodesic distance (in world pixels) from any point of the level
- * to a checkpoint rectangle. Moving left/right/down is always allowed; moving up
- * only where a jump, a wall jump, a wall-jump shaft, a trampoline or a moving
- * platform can lift the player. Used by the Rally bot and the level checker.
- */
-export function distanceField(level: NavLevel, target: { x: number; y: number; w?: number; h?: number }): (x: number, y: number) => number {
-	const tw = target.w ?? GRID, th = target.h ?? GRID;
+/** Level grid shared by every checkpoint field: what is solid and where the player can rise. */
+interface NavGrid {
+	minX: number;
+	minY: number;
+	W: number;
+	H: number;
+	solid: Uint8Array;
+	canRise: Uint8Array;
+}
+
+const gridCache = new WeakMap<object, NavGrid>();
+
+/** Build (once per level definition) the solid and can-rise grids. */
+function navGrid(level: NavLevel): NavGrid {
+	const cached = gridCache.get(level);
+	if (cached) return cached;
 	const minX = -4 * GRID, maxX = level.finishX + 4 * GRID;
-	const tops = level.platforms.map((p) => p.y - p.h / 2);
-	const minY = Math.min(...tops, ...level.checkpoints.map((c) => c.y)) - 12 * GRID, maxY = level.deathY;
+	let minTop = Infinity;
+	for (const p of level.platforms) minTop = Math.min(minTop, p.y - p.h / 2);
+	for (const c of level.checkpoints) minTop = Math.min(minTop, c.y);
+	const minY = minTop - 12 * GRID, maxY = level.deathY;
 	const W = Math.ceil((maxX - minX) / CELL), H = Math.ceil((maxY - minY) / CELL);
 	const solid = new Uint8Array(W * H);
 	for (const p of level.platforms) {
@@ -55,7 +65,7 @@ export function distanceField(level: NavLevel, target: { x: number; y: number; w
 			const h = floorY >= 0 ? floorY - y : 1e9;
 			let up = h <= JUMP_CELLS;
 			// Running jump off a nearby ledge.
-			for (const dx of [-1, 1]) for (let k = 1; k <= JUMP_CELLS && !up; k++) if (isSolid(x + dx, y + k) && !isSolid(x + dx, y + k - 1)) up = true;
+			for (let dx = -1; dx <= 1 && !up; dx += 2) for (let k = 1; k <= JUMP_CELLS && !up; k++) if (isSolid(x + dx, y + k) && !isSolid(x + dx, y + k - 1)) up = true;
 			// One wall jump off a wall reached by a normal jump.
 			if (h <= JUMP_CELLS && (isSolid(x - 1, y) || isSolid(x + 1, y))) wallSupportY = y;
 			if (!up && wallSupportY >= 0 && wallSupportY - y <= WALLJUMP_CELLS) up = true;
@@ -79,33 +89,48 @@ export function distanceField(level: NavLevel, target: { x: number; y: number; w
 		for (let x = Math.max(0, l); x < Math.min(W, r); x++)
 			for (let y = Math.max(0, t); y < Math.min(H, b); y++) canRise[y * W + x] = 1;
 	}
+	const grid = { minX, minY, W, H, solid, canRise };
+	gridCache.set(level, grid);
+	return grid;
+}
+
+/**
+ * Gravity-aware geodesic distance (in world pixels) from any point of the level
+ * to a checkpoint rectangle. Moving left/right/down is always allowed; moving up
+ * only where a jump, a wall jump, a wall-jump shaft, a trampoline or a moving
+ * platform can lift the player. Used by the Rally bot and the level checker.
+ */
+export function distanceField(level: NavLevel, target: { x: number; y: number; w?: number; h?: number }): (x: number, y: number) => number {
+	const tw = target.w ?? GRID, th = target.h ?? GRID;
+	const { minX, minY, W, H, solid, canRise } = navGrid(level);
 	const dist = new Float64Array(W * H).fill(1e9);
-	const queue: number[] = [];
+	const queue = new Int32Array(W * H);
+	let tail = 0;
 	for (let x = Math.floor((target.x - minX) / CELL); x < Math.ceil((target.x + tw - minX) / CELL); x++)
 		for (let y = Math.floor((target.y - minY) / CELL); y < Math.ceil((target.y + th - minY) / CELL); y++)
-			if (x >= 0 && y >= 0 && x < W && y < H && !solid[y * W + x]) { dist[y * W + x] = 0; queue.push(y * W + x); }
+			if (x >= 0 && y >= 0 && x < W && y < H && !solid[y * W + x]) { dist[y * W + x] = 0; queue[tail++] = y * W + x; }
 	// Reverse BFS: n -> c is a legal move unless it goes up from a cell where rising is impossible.
-	for (let q = 0; q < queue.length; q++) {
+	// Neighbours in the order right, left, below, above.
+	for (let q = 0; q < tail; q++) {
 		const c = queue[q], x = c % W, y = (c - x) / W;
-		for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-			const nx = x + dx, ny = y + dy;
-			if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-			const n = ny * W + nx;
-			if (solid[n] || dist[n] <= dist[c] + 1) continue;
-			if (dy === 1 && !canRise[n]) continue; // c is above n
-			dist[n] = dist[c] + 1;
-			queue.push(n);
-		}
+		const d = dist[c] + 1;
+		let n: number;
+		if (x + 1 < W) { n = c + 1; if (!solid[n] && dist[n] > d) { dist[n] = d; queue[tail++] = n; } }
+		if (x > 0) { n = c - 1; if (!solid[n] && dist[n] > d) { dist[n] = d; queue[tail++] = n; } }
+		// c is above n: n may only reach c if the player can rise from n.
+		if (y + 1 < H) { n = c + W; if (!solid[n] && dist[n] > d && canRise[n]) { dist[n] = d; queue[tail++] = n; } }
+		if (y > 0) { n = c - W; if (!solid[n] && dist[n] > d) { dist[n] = d; queue[tail++] = n; } }
 	}
 	return (px: number, py: number) => {
 		const x = Math.floor((px - minX) / CELL), y = Math.floor((py - minY) / CELL);
 		if (x < 0 || y < 0 || x >= W || y >= H) return 1e6;
 		// The player's center may sit in a cell the field marks solid by rounding: look around.
-		let best = dist[y * W + x];
-		for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-			const nx = x + dx, ny = y + dy;
-			if (nx >= 0 && ny >= 0 && nx < W && ny < H) best = Math.min(best, dist[ny * W + nx] + 1);
-		}
+		const c = y * W + x;
+		let best = dist[c];
+		if (x + 1 < W) best = Math.min(best, dist[c + 1] + 1);
+		if (x > 0) best = Math.min(best, dist[c - 1] + 1);
+		if (y + 1 < H) best = Math.min(best, dist[c + W] + 1);
+		if (y > 0) best = Math.min(best, dist[c - W] + 1);
 		return best * CELL;
 	};
 }

@@ -80,8 +80,8 @@ class GameHandler {
 	private pingSum = 0;
 	private pingCount = 0;
 	private lastPingUpdate = getNow();
-	private pingText = "";
-	private readonly debugStats = DebugStats.enabled() ? new DebugStats() : null;
+	private pingMs = 0;
+	private readonly stats = new DebugStats();
 
 	// Ending sequence state variables
 	private finishTimer: number | null = null;
@@ -150,7 +150,7 @@ class GameHandler {
 				? this.pingSum / this.pingCount
 				: 0;
 
-			this.pingText = averagePing.toFixed(1).padStart(4, "0");
+			this.pingMs = averagePing;
 			pingElement.classList.remove('disconnected');
 			this.showPing();
 
@@ -160,12 +160,10 @@ class GameHandler {
 		}
 	}
 
-	/** Ping, plus the debug counters when window.DEBUG is set. */
+	/** FPS and ping, plus the debug counters when window.DEBUG is set. */
 	private showPing() {
 		if (pingElement.classList.contains('disconnected')) return;
-		const text = this.debugStats
-			? `ping ${this.pingText}ms\n${this.debugStats.report(true)}`
-			: this.pingText;
+		const text = this.stats.display(this.pingMs);
 		if (pingElement.textContent !== text) pingElement.textContent = text;
 	}
 
@@ -175,7 +173,7 @@ class GameHandler {
 	receive(gdata: Uint8Array) {
 		const recvStart = performance.now();
 		const output = this.receivePacket(gdata);
-		this.debugStats?.recv(performance.now() - recvStart);
+		if (this.stats.debug) this.stats.recv(performance.now() - recvStart);
 		return output;
 	}
 
@@ -271,7 +269,7 @@ class GameHandler {
 	 */
 	frame() {
 		if (this.interrupted) return;
-		const frameStart = this.debugStats?.frameStart() ?? 0;
+		const frameStart = this.stats.frameStart();
 		
 		const now = getNow();
 		
@@ -343,10 +341,8 @@ class GameHandler {
 			this.finishTimer === null ? 0 : GameHandler.zoomFn(this.finishTimer)
 		);
 
-		if (this.debugStats) {
-			this.debugStats.frameEnd(frameStart);
-			this.showPing();
-		}
+		this.stats.frameEnd(frameStart);
+		this.showPing();
 
 		// Loop while handler is active
 		if (_gameHandler) {

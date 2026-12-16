@@ -38,7 +38,8 @@ export class LocalGameHandler {
 
 	private finishTimer: number | null = null;
 	private finishResult: FinishGame | null = null;
-	private readonly debugStats = DebugStats.enabled() ? new DebugStats() : null;
+	private readonly stats = new DebugStats();
+	private readonly pingElement = document.getElementById("game-ping")!;
 
 	constructor(
 		gamemodeId: string,
@@ -182,7 +183,7 @@ export class LocalGameHandler {
 		if (this.interrupted)
 			return;
 
-		const frameStart = this.debugStats?.frameStart() ?? 0;
+		const frameStart = this.stats.frameStart();
 		const now = performance.now();
 		let dt = (now - this.lastTime) / 1000;
 		const realDt = dt; // Keep the real time delta for our 5-second timer
@@ -263,12 +264,9 @@ export class LocalGameHandler {
 			this.finishTimer === null ? 0 : LocalGameHandler.zoomFn(this.finishTimer)
 		);
 
-		if (this.debugStats) {
-			this.debugStats.frameEnd(frameStart);
-			const text = this.debugStats.report(false);
-			const pingElement = document.getElementById("game-ping")!;
-			if (pingElement.textContent !== text) pingElement.textContent = text;
-		}
+		this.stats.frameEnd(frameStart);
+		const text = this.stats.display(null);
+		if (this.pingElement.textContent !== text) this.pingElement.textContent = text;
 
 		requestAnimationFrame(() => this.frame());
 	}
