@@ -92,6 +92,16 @@ export abstract class GameMode {
 		return true;
 	}
 
+	/** Cap on the canvas pixel ratio, read every frame (Infinity: native resolution). */
+	getPixelRatioLimit(_clientData: any): number {
+		return Infinity;
+	}
+
+	/** Short text shown after the FPS counter (e.g. the graphics quality), or null. */
+	getStatsLabel(_clientData: any): string | null {
+		return null;
+	}
+
 	quickEmulate(
 		duration: number,
 		produceFinish: boolean = false,

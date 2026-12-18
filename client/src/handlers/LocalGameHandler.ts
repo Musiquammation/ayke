@@ -13,6 +13,7 @@ import { Bot, generateBot } from "../../../commons/Bot";
 import { getMobile } from "../getMobile";
 import { getPlayerNames } from "../../../commons/playerNames";
 import { DebugStats } from "./DebugStats";
+import { setCanvasPixelRatioLimit } from "./canvasResolution";
 
 const canvas = document.getElementById("play-canvas") as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -122,6 +123,8 @@ export class LocalGameHandler {
 	}
 
 	private draw(dt: number, addCamZ: number) {
+		setCanvasPixelRatioLimit(this.gamemode.getPixelRatioLimit(this.clientData));
+
 		const scaleX = innerWidth / this.gameWidth;
 		const scaleY = innerHeight / this.gameHeight;
 
@@ -265,7 +268,7 @@ export class LocalGameHandler {
 		);
 
 		this.stats.frameEnd(frameStart);
-		const text = this.stats.display(null);
+		const text = this.stats.display(null, this.gamemode.getStatsLabel(this.clientData));
 		if (this.pingElement.textContent !== text) this.pingElement.textContent = text;
 
 		requestAnimationFrame(() => this.frame());

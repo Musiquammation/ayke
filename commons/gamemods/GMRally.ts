@@ -7,6 +7,7 @@ import { decodeFullMessage } from "../util/decodeFullMessage";
 import { GameRandomGenerator } from "../util/GameRandomGenerator";
 import { ImageLoader, ImageLoaderFolder } from "../util/ImageLoader";
 import * as gfx from "./rally/rallyGraphics";
+import { RallyQuality } from "./rally/rallyQuality";
 import { ensureRapier, isRapierReady, MoverSize, NO_TOUCH, platformPositionAt, RallyPhysics, Touching } from "./rally/rallyPhysics";
 
 const protocols = getProtocol('rally', 'multiplayer');
@@ -1262,6 +1263,8 @@ class ClientData {
 	drawnView = { x: 0, y: 0, scale: Camera.SCALE };
 	readonly backdrop = new gfx.RallyBackdrop();
 	readonly fx = new gfx.ParticleSystem();
+	/** Graphics level of detail, measured once at the start of the race. */
+	readonly quality = new RallyQuality();
 	private lastLevel = -1;
 	private lastRespawn = 0;
 	private lastX = Number.NaN;
@@ -1889,8 +1892,8 @@ class ClientData {
 	}
 
 	/** Particles in world space, before the camera transform is restored. */
-	drawParticles(ctx: CanvasRenderingContext2D) {
-		this.fx.draw(ctx);
+	drawParticles(ctx: CanvasRenderingContext2D, view: gfx.View) {
+		this.fx.draw(ctx, view);
 	}
 
 	get rankPulseAmount() { return this.rankPulse; }
@@ -3705,6 +3708,9 @@ export class GMRally extends GameMode {
 		if (data.firstFrame) {
 			data.firstFrame = false;
 		}
+		// Measured once at the start of the race (the editor keeps high quality).
+		if (!data.editorView) data.quality.sample(performance.now());
+		gfx.setDetail(data.quality.settings);
 
 		data.update(this, playerIdx);
 
@@ -3729,8 +3735,8 @@ export class GMRally extends GameMode {
 		data.backdrop.drawAbyss(ctx, this.levelIndex, view.left, view.right, level.deathY);
 		this.drawLevel(ctx, imageLoader, data, view);
 		this.drawDebugCheckpoints(ctx, playerIdx);
-		this.drawPlayers(ctx, imageLoader, playerIdx, data);
-		data.drawParticles(ctx);
+		this.drawPlayers(ctx, imageLoader, playerIdx, data, view);
+		data.drawParticles(ctx, view);
 
 		ctx.restore();
 
@@ -3854,12 +3860,15 @@ export class GMRally extends GameMode {
 			}
 			const columns = Math.ceil(width / GRID_SIZE);
 			const rows = Math.ceil(height / GRID_SIZE);
-			for (let row = 0; row < rows; row++) {
-				for (let column = 0; column < columns; column++) {
+			// Only the tiles inside the view: big ground blocks span thousands of cells.
+			const columnStart = Math.max(0, Math.floor((view.left - left) / GRID_SIZE) - 1);
+			const columnEnd = Math.min(columns, Math.floor((view.right - left) / GRID_SIZE) + 1);
+			const rowStart = Math.max(0, Math.floor((view.top - top) / GRID_SIZE) - 1);
+			const rowEnd = Math.min(rows, Math.floor((view.bottom - top) / GRID_SIZE) + 1);
+			for (let row = rowStart; row < rowEnd; row++) {
+				for (let column = columnStart; column < columnEnd; column++) {
 					const x = left + column * GRID_SIZE;
 					const y = top + row * GRID_SIZE;
-					if (x > view.right || x + GRID_SIZE < view.left) continue;
-					if (y > view.bottom || y + GRID_SIZE < view.top) continue;
 					const tileW = Math.min(GRID_SIZE, width - column * GRID_SIZE);
 					const tileH = Math.min(GRID_SIZE, height - row * GRID_SIZE);
 					let key: string;
@@ -3879,9 +3888,12 @@ export class GMRally extends GameMode {
 					} else { ctx.fillStyle = '#556'; ctx.fillRect(x, y, tileW, tileH); }
 				}
 			}
-			if (skin === 'grass' && shadeMap && !block.def.move) shadeMap.draw(ctx, r);
-			else gfx.drawPlatformShading(ctx, r, GRID_SIZE, skin);
-			if (skin === 'mud') gfx.drawMudDecor(ctx, r, time, Math.round(block.def.x));
+			// Low detail draws flat terrain, without ambient occlusion.
+			if (gfx.detail.groundShade) {
+				if (skin === 'grass' && shadeMap && !block.def.move) shadeMap.draw(ctx, gfx.intersectRect(r, view));
+				else gfx.drawPlatformShading(ctx, r, GRID_SIZE, skin);
+			}
+			if (skin === 'mud') gfx.drawMudDecor(ctx, r, time, Math.round(block.def.x), view.left, view.right);
 		}
 
 		// Grass blades and flowers on top of grass surfaces.
@@ -3904,16 +3916,22 @@ export class GMRally extends GameMode {
 		}
 
 		// Hazards: world sprites come from the entities folder.
+		const inView = (x: number, y: number, margin: number) =>
+			x > view.left - margin && x < view.right + margin && y > view.top - margin && y < view.bottom + margin;
 		for (const banana of this.getBananas()) {
+			if (!inView(banana.x, banana.y, 60)) continue;
 			const tilt = Math.max(-0.45, Math.min(0.45, banana.vy * 0.00045));
 			drawEntitySprite(ctx, imageLoader, 'banana', banana.x, banana.y, 42, tilt, this.levelTime * 2.2);
 		}
 		for (const bomb of this.getBombs()) {
+			if (!inView(bomb.x, bomb.y, 80)) continue;
 			const texture = imageLoader.get('bomb');
 			if (gfx.isMissingTexture(texture)) gfx.drawBomb(ctx, bomb.x, bomb.y, 46, Math.sin(time * 6) * 0.15, time);
 			else drawEntitySprite(ctx, imageLoader, 'bomb', bomb.x, bomb.y, 42, 0, this.levelTime * 2.5);
 		}
 		for (const shell of this.getShells()) {
+			// The margin covers the motion trail, which lags behind the shell.
+			if (!inView(shell.x, shell.y, 300)) continue;
 			const trail = data.getShellTrail(shell.entityId);
 			const color = shell.itemKind === ITEM_RED_SHELL ? '255, 82, 82' : shell.itemKind === ITEM_BLUE_SHELL ? '64, 196, 255' : '105, 240, 174';
 			ctx.save();
@@ -3941,6 +3959,7 @@ export class GMRally extends GameMode {
 			const progress = Math.max(0, Math.min(1, 1 - explosion.remaining / EXPLOSION_DURATION));
 			const easeOut = 1 - Math.pow(1 - progress, 2.2);
 			const radius = explosion.radius * (0.2 + 0.8 * easeOut);
+			if (!inView(explosion.x, explosion.y, radius)) continue;
 			const blue = explosion.itemKind === ITEM_BLUE_SHELL;
 			const outer = blue ? "#168bff" : "#ff351f";
 			const middle = blue ? "#58f4ff" : "#ff9a18";
@@ -3994,7 +4013,7 @@ export class GMRally extends GameMode {
 	}
 
 	/** Draw all player sprites with shadows, auras and name tags. */
-	private drawPlayers(ctx: CanvasRenderingContext2D, imageLoader: ImageLoaderFolder, localPlayerIdx: number, data: ClientData) {
+	private drawPlayers(ctx: CanvasRenderingContext2D, imageLoader: ImageLoaderFolder, localPlayerIdx: number, data: ClientData, view: gfx.View) {
 		const time = data.visualTime;
 
 		// Register once: ImageLoader also applies this rule to textures loaded later.
@@ -4020,6 +4039,8 @@ export class GMRally extends GameMode {
 		for (const i of order) {
 			const p = this.players[i];
 			if (p.respawn > 0) continue; // off the map while waiting to respawn
+			// Off-screen opponents: skip the sprite, the shadow raycast and the name tag.
+			if (p.x < view.left - 200 || p.x > view.right + 200 || p.y < view.top - 260 || p.y > view.bottom + 200) continue;
 			const feetY = p.y + PLAYER_H / 2;
 
 			const floor = this.floorBelow(p.x, feetY, 420);
@@ -4031,7 +4052,9 @@ export class GMRally extends GameMode {
 			// Star power applies a cycling rainbow hue to the entire player sprite.
 			ctx.save();
 			if (p.starTimer > 0) {
-				ctx.filter = `hue-rotate(${Math.floor((this.levelTime * 240) % 360)}deg) saturate(2)`;
+				// A canvas filter is very slow on mobile GPUs: low detail blinks instead.
+				if (gfx.detail.glows) ctx.filter = `hue-rotate(${Math.floor((this.levelTime * 240) % 360)}deg) saturate(2)`;
+				else ctx.globalAlpha = 0.65 + 0.35 * Math.sin(time * 30);
 			} else if (p.hit && Math.floor(time * 20) % 2 === 0) {
 				ctx.globalAlpha = 0.55;
 			}
@@ -4058,6 +4081,14 @@ export class GMRally extends GameMode {
 
 	override getSize() {
 		return { width: WIDTH, height: HEIGHT };
+	}
+
+	override getPixelRatioLimit(clientData: any): number {
+		return (clientData as ClientData | null)?.quality?.settings.pixelRatio ?? Infinity;
+	}
+
+	override getStatsLabel(clientData: any): string | null {
+		return (clientData as ClientData | null)?.quality?.label ?? null;
 	}
 
 	/** No mouse in this game: coordinates are returned untouched. */

@@ -52,7 +52,7 @@ export class DebugStats {
 	}
 
 	/** Compact text: "30FPS" then the ping ("10.1ms") when given. */
-	compact(pingMs: number | null): string {
+	compact(pingMs: number | null, label: string | null = null): string {
 		const now = performance.now();
 		const elapsed = now - this.lastReport;
 		if (elapsed >= 1000) {
@@ -60,15 +60,15 @@ export class DebugStats {
 			this.frames = 0;
 			this.lastReport = now;
 		}
-		return pingMs === null
-			? `${this.fps.toFixed(0)}FPS`
-			: `${this.fps.toFixed(0)}FPS\n${pingMs.toFixed(1)}ms`;
+		const fps = label ? `${this.fps.toFixed(0)}FPS ${label}` : `${this.fps.toFixed(0)}FPS`;
+		return pingMs === null ? fps : `${fps}\n${pingMs.toFixed(1)}ms`;
 	}
 
 	/** Compact text without debug, full counters with it. */
-	display(pingMs: number | null): string {
-		if (!this.debug) return this.compact(pingMs);
-		const full = this.report(pingMs !== null);
+	display(pingMs: number | null, label: string | null = null): string {
+		if (!this.debug) return this.compact(pingMs, label);
+		const report = this.report(pingMs !== null);
+		const full = label ? `${label}\n${report}` : report;
 		return pingMs === null ? full : `ping ${pingMs.toFixed(1)}ms\n${full}`;
 	}
 

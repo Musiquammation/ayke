@@ -7,6 +7,15 @@
  * server is harmless.
  */
 
+import { DETAIL_LEVELS, DetailSettings } from './rallyQuality';
+
+/** Level of detail of the frame being drawn, set by the game mode (see rallyQuality). */
+export let detail: DetailSettings = DETAIL_LEVELS[3];
+
+export function setDetail(settings: DetailSettings) {
+	detail = settings;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Small helpers                                                              */
 /* -------------------------------------------------------------------------- */
@@ -179,6 +188,7 @@ export class RallyBackdrop {
 	private themeIndex = -1;
 	private layers: ParallaxLayer[] = [];
 	private clouds: HTMLCanvasElement[] = [];
+	private vignette: HTMLCanvasElement | null = null;
 	private theme: RallyTheme = THEMES[0];
 
 	private ensure(levelIndex: number) {
@@ -193,6 +203,7 @@ export class RallyBackdrop {
 			{ canvas: this.renderHills(seed + 600, 420), factor: 0.28, vFactor: 0.14, baseY: 560 },
 		];
 		this.clouds = Array.from({ length: 6 }, (_, i) => this.renderCloud(cloudSeed(index, i)));
+		this.vignette = null;
 	}
 
 	/** Jagged mountain range with snow caps. */
@@ -355,6 +366,12 @@ export class RallyBackdrop {
 		this.ensure(levelIndex);
 		const theme = this.theme;
 		const dy = camY - refY;
+		// Minimal detail: a flat sky, nothing else behind the track.
+		if (!detail.scenery) {
+			ctx.fillStyle = theme.skyMid;
+			ctx.fillRect(0, 0, width, height);
+			return;
+		}
 		const occlusion = sunOcclusion(levelIndex, cloudStep);
 
 		// Sky.
@@ -368,16 +385,18 @@ export class RallyBackdrop {
 		// Sun and its halo (barely moves: it is "infinitely" far).
 		const sunX = width * theme.sunX - camX * 0.01;
 		const sunY = height * theme.sunY - dy * 0.01;
-		ctx.save();
-		ctx.globalCompositeOperation = 'lighter';
-		ctx.globalAlpha = 1 - occlusion * 0.85;
-		const glow = ctx.createRadialGradient(sunX, sunY, 20, sunX, sunY, 520);
-		glow.addColorStop(0, theme.sunGlow + 'aa');
-		glow.addColorStop(0.3, theme.sunGlow + '33');
-		glow.addColorStop(1, theme.sunGlow + '00');
-		ctx.fillStyle = glow;
-		ctx.fillRect(sunX - 520, sunY - 520, 1040, 1040);
-		ctx.restore();
+		if (detail.sunGlow) {
+			ctx.save();
+			ctx.globalCompositeOperation = 'lighter';
+			ctx.globalAlpha = 1 - occlusion * 0.85;
+			const glow = ctx.createRadialGradient(sunX, sunY, 20, sunX, sunY, 520);
+			glow.addColorStop(0, theme.sunGlow + 'aa');
+			glow.addColorStop(0.3, theme.sunGlow + '33');
+			glow.addColorStop(1, theme.sunGlow + '00');
+			ctx.fillStyle = glow;
+			ctx.fillRect(sunX - 520, sunY - 520, 1040, 1040);
+			ctx.restore();
+		}
 		ctx.fillStyle = theme.sun;
 		ctx.beginPath();
 		ctx.arc(sunX, sunY, 70, 0, Math.PI * 2);
@@ -386,14 +405,18 @@ export class RallyBackdrop {
 		// Drifting clouds, in front of the sun and behind the mountains. They share
 		// the sun's tiny parallax, so what covers the sun is the same for everyone.
 		for (const c of cloudLayout(this.themeIndex, cloudStep)) {
+			const x = c.x - camX * 0.01;
+			const y = c.y - dy * 0.01;
+			if (x > width || x + c.w < 0 || y > height || y + c.h < 0) continue;
 			ctx.globalAlpha = c.alpha;
-			ctx.drawImage(this.clouds[c.sprite], c.x - camX * 0.01, c.y - dy * 0.01, c.w, c.h);
+			ctx.drawImage(this.clouds[c.sprite], x, y, c.w, c.h);
 		}
 		ctx.globalAlpha = 1;
 
 		// Parallax strips. Each strip is followed by a solid fill so tall
 		// screens never show the sky below the hills.
 		for (const [i, layer] of this.layers.entries()) {
+			if (i === 0 && !detail.farMountains) continue;
 			const y = layer.baseY - dy * layer.vFactor;
 			const offset = -(((camX * layer.factor) % LAYER_W) + LAYER_W) % LAYER_W;
 			for (let x = offset; x < width; x += LAYER_W) {
@@ -405,7 +428,7 @@ export class RallyBackdrop {
 				ctx.fillRect(0, bottom - 1, width, height - bottom + 1);
 			}
 			// Atmospheric haze between depth layers.
-			if (i < this.layers.length - 1) {
+			if (detail.haze && i < this.layers.length - 1) {
 				const haze = ctx.createLinearGradient(0, y + layer.canvas.height * 0.4, 0, y + layer.canvas.height + 200);
 				haze.addColorStop(0, theme.haze + '00');
 				haze.addColorStop(1, theme.haze + '66');
@@ -431,18 +454,32 @@ export class RallyBackdrop {
 
 	/** Screen-space shade over the world while a cloud hides the sun (0..1). */
 	drawCloudShade(ctx: CanvasRenderingContext2D, width: number, height: number, occlusion: number) {
-		if (occlusion <= 0.01) return;
+		if (!detail.scenery || occlusion <= 0.01) return;
 		ctx.fillStyle = `rgba(18, 26, 46, ${(occlusion * 0.32).toFixed(3)})`;
 		ctx.fillRect(0, 0, width, height);
 	}
 
 	/** Screen-space vignette, drawn over the world but under the HUD. */
 	drawVignette(ctx: CanvasRenderingContext2D, width: number, height: number) {
-		const vignette = ctx.createRadialGradient(width / 2, height / 2, height * 0.45, width / 2, height / 2, width * 0.66);
-		vignette.addColorStop(0, 'rgba(0,0,0,0)');
-		vignette.addColorStop(1, this.theme.vignette);
-		ctx.fillStyle = vignette;
-		ctx.fillRect(0, 0, width, height);
+		if (!detail.vignette) return;
+		// Rendered once at a tenth of the size: a smooth gradient survives the upscale,
+		// and a scaled image is much cheaper than a full-screen radial gradient.
+		const scale = 0.1;
+		if (!this.vignette || this.vignette.width !== Math.ceil(width * scale) || this.vignette.height !== Math.ceil(height * scale)) {
+			const canvas = createCanvas(width * scale, height * scale);
+			const c = canvas.getContext('2d')!;
+			c.scale(scale, scale);
+			const vignette = c.createRadialGradient(width / 2, height / 2, height * 0.45, width / 2, height / 2, width * 0.66);
+			vignette.addColorStop(0, 'rgba(0,0,0,0)');
+			vignette.addColorStop(1, this.theme.vignette);
+			c.fillStyle = vignette;
+			c.fillRect(0, 0, width, height);
+			this.vignette = canvas;
+		}
+		ctx.save();
+		ctx.imageSmoothingEnabled = true;
+		ctx.drawImage(this.vignette, 0, 0, width, height);
+		ctx.restore();
 	}
 }
 
@@ -451,6 +488,18 @@ export class RallyBackdrop {
 /* -------------------------------------------------------------------------- */
 
 export interface Rect { left: number; top: number; width: number; height: number }
+
+/** Visible world area (edges), used to skip what is off screen. */
+export interface View { left: number; right: number; top: number; bottom: number }
+
+/** Part of `r` inside `view` (may be empty: width or height <= 0). */
+export function intersectRect(r: Rect, view: View): Rect {
+	const left = Math.max(r.left, view.left);
+	const top = Math.max(r.top, view.top);
+	const right = Math.min(r.left + r.width, view.right);
+	const bottom = Math.min(r.top + r.height, view.bottom);
+	return { left, top, width: right - left, height: bottom - top };
+}
 
 /** Darkens deep ground rows (ambient occlusion). Boxes and other skins keep their texture as-is. */
 export function drawPlatformShading(ctx: CanvasRenderingContext2D, r: Rect, grid: number, skin: string) {
@@ -602,6 +651,7 @@ export class GroundShadeMap {
 
 	/** Darken the part of the terrain inside `clip` (one ground block). */
 	draw(ctx: CanvasRenderingContext2D, clip: Rect) {
+		if (clip.width <= 0 || clip.height <= 0) return;
 		const canvas = this.getCanvas();
 		if (!canvas) return;
 		ctx.save();
@@ -632,45 +682,61 @@ export function drawGrassDecor(
 	/** False where the top edge is covered (mud or another ground block lying on it). */
 	isExposed: (x: number) => boolean = () => true,
 ) {
-	const start = Math.max(r.left, Math.floor(viewLeft / 9) * 9);
+	const step = detail.grassStep;
+	if (step <= 0) return;
+	const start = Math.max(r.left, Math.floor(viewLeft / step) * step);
 	const end = Math.min(r.left + r.width, viewRight);
 	if (end <= start) return;
 	const y = r.top + 3;
-	ctx.lineCap = 'round';
-	ctx.lineWidth = 3;
-	for (let x = start; x < end; x += 9) {
+	// One path per color: a stroke per blade is far too many draw calls on mobile.
+	const blades = GRASS_COLORS.map(() => new Path2D());
+	const flowers: { x: number; y: number; color: string }[] = [];
+	for (let x = start; x < end; x += step) {
 		if (!isExposed(x)) continue;
 		const id = Math.round(x);
 		const h = 7 + hash01(id) * 13;
 		const sway = Math.sin(time * 2.2 + x * 0.045) * 3.5 + Math.sin(time * 3.7 + x * 0.11) * 1.2;
-		ctx.strokeStyle = GRASS_COLORS[Math.floor(hash01(id + 7) * GRASS_COLORS.length)];
-		ctx.beginPath();
-		ctx.moveTo(x, y);
-		ctx.quadraticCurveTo(x + sway * 0.4, y - h * 0.6, x + sway, y - h);
-		ctx.stroke();
+		const blade = blades[Math.floor(hash01(id + 7) * GRASS_COLORS.length)];
+		blade.moveTo(x, y);
+		blade.quadraticCurveTo(x + sway * 0.4, y - h * 0.6, x + sway, y - h);
 
 		// Sparse flowers.
-		const f = hash01(id + 31);
-		if (f > 0.93) {
-			const fx = x + sway;
-			const fy = y - h - 2;
-			ctx.fillStyle = FLOWER_COLORS[Math.floor(hash01(id + 99) * FLOWER_COLORS.length)];
-			for (let k = 0; k < 5; k++) {
-				const a = (k / 5) * Math.PI * 2 + time * 0.3;
-				ctx.beginPath();
-				ctx.arc(fx + Math.cos(a) * 4, fy + Math.sin(a) * 4, 3.2, 0, Math.PI * 2);
-				ctx.fill();
-			}
-			ctx.fillStyle = '#ffcf33';
-			ctx.beginPath();
-			ctx.arc(fx, fy, 2.6, 0, Math.PI * 2);
-			ctx.fill();
+		if (detail.flowers && hash01(id + 31) > 0.93) {
+			flowers.push({ x: x + sway, y: y - h - 2, color: FLOWER_COLORS[Math.floor(hash01(id + 99) * FLOWER_COLORS.length)] });
 		}
+	}
+	ctx.lineCap = 'round';
+	ctx.lineWidth = 3;
+	for (const [i, blade] of blades.entries()) {
+		ctx.strokeStyle = GRASS_COLORS[i];
+		ctx.stroke(blade);
+	}
+	for (const f of flowers) {
+		ctx.fillStyle = f.color;
+		ctx.beginPath();
+		for (let k = 0; k < 5; k++) {
+			const a = (k / 5) * Math.PI * 2 + time * 0.3;
+			const px = f.x + Math.cos(a) * 4, py = f.y + Math.sin(a) * 4;
+			ctx.moveTo(px + 3.2, py);
+			ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+		}
+		ctx.fill();
+		ctx.fillStyle = '#ffcf33';
+		ctx.beginPath();
+		ctx.arc(f.x, f.y, 2.6, 0, Math.PI * 2);
+		ctx.fill();
 	}
 }
 
 /** Glossy surface and bubbles popping on mud. */
-export function drawMudDecor(ctx: CanvasRenderingContext2D, r: Rect, time: number, seed: number) {
+export function drawMudDecor(
+	ctx: CanvasRenderingContext2D, r: Rect, time: number, seed: number,
+	viewLeft = -Infinity, viewRight = Infinity,
+) {
+	if (!detail.mudDecor) return;
+	const from = Math.max(r.left, Math.floor((viewLeft - r.left) / 8) * 8 + r.left);
+	const to = Math.min(r.left + r.width, viewRight + 8);
+	if (to <= from) return;
 	// Wet sheen moving along the surface.
 	ctx.save();
 	ctx.beginPath();
@@ -679,9 +745,9 @@ export function drawMudDecor(ctx: CanvasRenderingContext2D, r: Rect, time: numbe
 	ctx.strokeStyle = 'rgba(255, 230, 200, 0.25)';
 	ctx.lineWidth = 3;
 	ctx.beginPath();
-	for (let x = r.left; x <= r.left + r.width; x += 8) {
+	for (let x = from; x <= to; x += 8) {
 		const y = r.top + 6 + Math.sin(x * 0.05 + time * 2) * 2;
-		if (x === r.left) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+		if (x === from) ctx.moveTo(x, y); else ctx.lineTo(x, y);
 	}
 	ctx.stroke();
 
@@ -690,6 +756,7 @@ export function drawMudDecor(ctx: CanvasRenderingContext2D, r: Rect, time: numbe
 		const period = 1.6 + hash01(seed + i) * 1.8;
 		const t = ((time + hash01(seed + i + 50) * period) % period) / period;
 		const x = r.left + (i + 0.3 + hash01(seed + i + 80) * 0.4) * (r.width / slots);
+		if (x < viewLeft - 30 || x > viewRight + 30) continue;
 		if (t < 0.8) {
 			const radius = 3 + (t / 0.8) * 9 * (0.6 + hash01(seed + i + 9) * 0.6);
 			ctx.fillStyle = '#6b4226';
@@ -753,14 +820,16 @@ export function drawFinishLine(ctx: CanvasRenderingContext2D, x: number, groundY
 	const top = groundY - height;
 
 	// Ground glow.
-	ctx.save();
-	ctx.globalCompositeOperation = 'lighter';
-	const glow = ctx.createRadialGradient(x, groundY, 10, x, groundY, 260);
-	glow.addColorStop(0, 'rgba(255, 255, 210, 0.45)');
-	glow.addColorStop(1, 'rgba(255, 255, 210, 0)');
-	ctx.fillStyle = glow;
-	ctx.fillRect(x - 260, groundY - 260, 520, 520);
-	ctx.restore();
+	if (detail.glows) {
+		ctx.save();
+		ctx.globalCompositeOperation = 'lighter';
+		const glow = ctx.createRadialGradient(x, groundY, 10, x, groundY, 260);
+		glow.addColorStop(0, 'rgba(255, 255, 210, 0.45)');
+		glow.addColorStop(1, 'rgba(255, 255, 210, 0)');
+		ctx.fillStyle = glow;
+		ctx.fillRect(x - 260, groundY - 260, 520, 520);
+		ctx.restore();
+	}
 
 	// Checkered column.
 	for (let row = 0; row * cell < height; row++) {
@@ -817,6 +886,7 @@ export function drawFinishLine(ctx: CanvasRenderingContext2D, x: number, groundY
 
 /** Halo drawn under each item box. */
 export function drawItemBoxHalo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, phase: number) {
+	if (!detail.glows) return;
 	const radius = size * (0.95 + Math.sin(phase) * 0.08);
 	const hue = (phase * 40) % 360;
 	const glow = ctx.createRadialGradient(x, y, size * 0.2, x, y, radius);
@@ -889,6 +959,7 @@ export function drawGroundShadow(ctx: CanvasRenderingContext2D, x: number, floor
 
 /** Rainbow aura of the star power. */
 export function drawStarAura(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
+	if (!detail.glows) return;
 	ctx.save();
 	ctx.globalCompositeOperation = 'lighter';
 	const hue = (time * 360) % 360;
@@ -904,6 +975,7 @@ export function drawStarAura(ctx: CanvasRenderingContext2D, x: number, y: number
 
 /** Boost glow behind a player using a mushroom. */
 export function drawBoostGlow(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, time: number) {
+	if (!detail.glows) return;
 	ctx.save();
 	ctx.globalCompositeOperation = 'lighter';
 	const cx = x - facing * 24;
@@ -1065,7 +1137,9 @@ export class ParticleSystem {
 	private static readonly MAX = 900;
 
 	add(p: Partial<Particle> & { x: number; y: number; life: number; color: string; kind: ParticleKind }) {
-		if (this.particles.length >= ParticleSystem.MAX) this.particles.shift();
+		// Lower detail keeps only a share of the particles (rings mark events: always kept).
+		if (p.kind !== 'ring' && detail.particles < 1 && Math.random() >= detail.particles) return;
+		if (this.particles.length >= ParticleSystem.MAX * detail.particles) this.particles.shift();
 		this.particles.push({
 			vx: 0, vy: 0, size: 6, gravity: 0, drag: 0, rotation: 0, spin: 0,
 			maxLife: p.life,
@@ -1134,10 +1208,17 @@ export class ParticleSystem {
 		this.add({ kind: 'ring', x, y, life, size, color });
 	}
 
-	draw(ctx: CanvasRenderingContext2D) {
+	draw(ctx: CanvasRenderingContext2D, view?: View) {
+		const visible = view
+			? this.particles.filter(p => {
+				const m = p.size * 2 + 40;
+				return p.x > view.left - m && p.x < view.right + m && p.y > view.top - m && p.y < view.bottom + m;
+			})
+			: this.particles;
+		if (visible.length === 0) return;
 		ctx.save();
 		// Opaque particles first, additive ones last.
-		for (const p of this.particles) {
+		for (const p of visible) {
 			const t = clamp01(p.life / p.maxLife);
 			if (p.kind === 'dust') {
 				ctx.globalAlpha = t * 0.75;
@@ -1161,7 +1242,7 @@ export class ParticleSystem {
 			}
 		}
 		ctx.globalCompositeOperation = 'lighter';
-		for (const p of this.particles) {
+		for (const p of visible) {
 			const t = clamp01(p.life / p.maxLife);
 			if (p.kind === 'streak') {
 				ctx.globalAlpha = t;
@@ -1203,9 +1284,11 @@ function formatTime(seconds: number) {
 /** Glassy rounded panel used by HUD widgets. */
 export function drawPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius = 18) {
 	ctx.save();
-	ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-	ctx.shadowBlur = 16;
-	ctx.shadowOffsetY = 6;
+	if (detail.hudShadows) {
+		ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+		ctx.shadowBlur = 16;
+		ctx.shadowOffsetY = 6;
+	}
 	const bg = ctx.createLinearGradient(0, y, 0, y + h);
 	bg.addColorStop(0, 'rgba(22, 34, 62, 0.82)');
 	bg.addColorStop(1, 'rgba(10, 16, 32, 0.82)');
@@ -1427,9 +1510,11 @@ export function drawBanner(ctx: CanvasRenderingContext2D, width: number, height:
 	ctx.textBaseline = 'middle';
 	ctx.font = "900 150px 'Arial Black', Impact, sans-serif";
 	ctx.lineJoin = 'round';
-	ctx.shadowColor = 'rgba(0,0,0,0.6)';
-	ctx.shadowBlur = 24;
-	ctx.shadowOffsetY = 10;
+	if (detail.hudShadows) {
+		ctx.shadowColor = 'rgba(0,0,0,0.6)';
+		ctx.shadowBlur = 24;
+		ctx.shadowOffsetY = 10;
+	}
 	ctx.lineWidth = 22;
 	ctx.strokeStyle = '#120a1e';
 	ctx.strokeText(text, 0, 0);
@@ -1458,11 +1543,11 @@ export function drawBanner(ctx: CanvasRenderingContext2D, width: number, height:
 
 /** Speed lines along the screen edges while boosting. */
 export function drawSpeedLines(ctx: CanvasRenderingContext2D, width: number, height: number, strength: number, facing: number, time: number) {
-	if (strength <= 0) return;
+	if (strength <= 0 || detail.speedLines <= 0) return;
 	ctx.save();
 	ctx.globalCompositeOperation = 'lighter';
 	ctx.lineCap = 'round';
-	for (let i = 0; i < 26; i++) {
+	for (let i = 0; i < detail.speedLines; i++) {
 		const seed = i * 13 + Math.floor(time * 18) * 101;
 		const y = hash01(seed) * height;
 		const centerDist = Math.abs(y - height / 2) / (height / 2);

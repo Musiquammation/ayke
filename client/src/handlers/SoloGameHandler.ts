@@ -10,6 +10,7 @@ import { sendMessage } from "../messages/sendMessage";
 import { hasNavigatorMobile, hasNavigatorMouse } from "../dom/clientNavigatorType";
 import { fullScreenHandler } from "./FullScreenHandler";
 import { DebugStats } from "./DebugStats";
+import { setCanvasPixelRatioLimit } from "./canvasResolution";
 
 const canvas = document.getElementById("play-canvas") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
@@ -78,6 +79,9 @@ export class SoloGameHandler {
 	}
 
 	private draw(dt: number) {
+		// Solo modes always render at the native resolution.
+		setCanvasPixelRatioLimit(Infinity);
+
 		// Compute the scale needed to fit the game viewport inside the canvas.
 		const scaleX = innerWidth / this.gameWidth;
 		const scaleY = innerHeight / this.gameHeight;

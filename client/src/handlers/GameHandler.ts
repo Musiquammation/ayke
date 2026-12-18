@@ -12,6 +12,7 @@ import { mobileController } from "../controllers/MobileController";
 import { hasNavigatorMobile, hasNavigatorMouse } from "../dom/clientNavigatorType";
 import { fullScreenHandler } from "./FullScreenHandler";
 import { DebugStats } from "./DebugStats";
+import { setCanvasPixelRatioLimit } from "./canvasResolution";
 
 const canvas = document.getElementById("play-canvas") as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -23,32 +24,6 @@ canvas.oncontextmenu = e => {
 
 const PING_LIMIT = 2000;
 const pingElement = document.getElementById("game-ping")!;
-
-/**
- * Adjusts the canvas resolution and CSS size based on the device pixel ratio
- * to ensure crisp rendering on high-DPI displays.
- */
-function resizeCanvas() {
-	const dpr = window.devicePixelRatio || 1;
-
-	const width = window.innerWidth;
-	const height = window.innerHeight;
-
-	// Set CSS display size
-	canvas.style.width = `${width}px`;
-	canvas.style.height = `${height}px`;
-
-	// Set internal resolution based on DPR
-	canvas.width = Math.round(width * dpr);
-	canvas.height = Math.round(height * dpr);
-
-	// Make drawing coordinates use CSS pixels seamlessly
-	const ctx = canvas.getContext("2d")!;
-	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-
-resizeCanvas();
-window.addEventListener("resize", resizeCanvas);
 
 interface Input {
 	timestamp: number;
@@ -163,7 +138,7 @@ class GameHandler {
 	/** FPS and ping, plus the debug counters when window.DEBUG is set. */
 	private showPing() {
 		if (pingElement.classList.contains('disconnected')) return;
-		const text = this.stats.display(this.pingMs);
+		const text = this.stats.display(this.pingMs, this.gamemode.getStatsLabel(this.clientData));
 		if (pingElement.textContent !== text) pingElement.textContent = text;
 	}
 
@@ -220,6 +195,8 @@ class GameHandler {
 	 * Renders the current game frame on the canvas.
 	 */
 	private draw(dt: number, addCamZ: number) {
+		setCanvasPixelRatioLimit(this.gamemode.getPixelRatioLimit(this.clientData));
+
 		// Compute the scale needed to fit the game viewport inside the canvas.
 		const scaleX = innerWidth / this.gameWidth;
 		const scaleY = innerHeight / this.gameHeight;
